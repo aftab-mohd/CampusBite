@@ -1,0 +1,249 @@
+/* Main page container: keeps content neat and readable on desktop and mobile */
+.page-container {
+  padding: 24px 20px 60px;
+  text-align: left;
+}
+
+/* Header at the top of CampusBite */
+.cafe-header {
+  margin-bottom: 20px;
+}
+
+.cafe-header h1 {
+  margin: 0 0 8px;
+  font-size: 40px;
+  line-height: 1.15;
+}
+
+/* Sticky category bar so students can jump to any category easily */
+.category-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 10;
+}
+
+.category-link {
+  padding: 6px 12px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--text-h);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.category-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Each major category section (e.g., PIZZAS, PASTAS) */
+.category-section {
+  margin-bottom: 36px;
+  scroll-margin-top: 70px; /* Leaves space below sticky nav when jumping */
+}
+
+.category-title {
+  font-size: 24px;
+  margin: 0 0 14px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--border);
+}
+
+/* VEG and NON-VEG subsection titles */
+.subsection-title {
+  font-size: 15px;
+  margin: 16px 0 10px;
+  color: var(--text-h);
+  letter-spacing: 0.5px;
+}
+
+/* Responsive grid: fits multiple cards on laptop, 1 card per row on phone */
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+/* Single dish card */
+.menu-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.item-name {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text-h);
+}
+
+.item-desc {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.item-price {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.prep-time {
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* Add to Cart button inside each dish card */
+.add-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add-btn:hover {
+  opacity: 0.9;
+}
+
+/* Cart summary box near the top of the page */
+.cart-box {
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 24px;
+}
+
+.cart-box h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+}
+
+.cart-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cart-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qty-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qty-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cart-total {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-h);
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+/* Pre-order form inside the cart */
+.order-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.order-input {
+  flex: 1 1 180px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: 14px;
+}
+
+.order-btn {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 8px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.order-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.order-success {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(22, 163, 74, 0.15);
+  border: 1px solid #16a34a;
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.order-error {
+  margin-top: 10px;
+  color: #dc2626;
+  font-size: 14px;
+}
+
+
