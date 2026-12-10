@@ -1,89 +1,526 @@
-// 1. Load the Express toolkit we installed so we can use it in this file
+
 const express = require('express');
-
-// 2. Create our Express app (think of this as opening our cafe's kitchen & counter)
-const app = express();
-
-// 2b. Load the cors helper and allow our React frontend (port 5173) to talk to this backend.
-//     IMPORTANT: This must sit ABOVE our app.get(...) routes so every request passes through it first!
 const cors = require('cors');
-app.use(cors());
+const crypto = require('crypto');
+const pool = require('./config/db');
 
-// 2c. Allow Express to read JSON data sent inside POST requests (in req.body)
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// MIDDLEWARE
+app.use(cors());
 app.use(express.json());
 
-// 3. Pick a "port" number (like an apartment door number on your computer)
-const PORT = 5000;
-
-// 4. Load our CampusBite menu list from the separate menuData.js file
-//    Later, we will move this data into our real PostgreSQL menu_items table!
-const menuItems = require('./menuData');
-
-// 4b. Temporary list to store student pre-orders in memory
-//     Later, we will save these in our PostgreSQL database!
-const orders = [];
-
-// 5. Create a "route": when someone visits the home address ("/") using GET,
-//    run this function.
-//    req = Request (what the visitor asks for)
-//    res = Response (what we send back to the visitor)
+// HOME ROUTE
 app.get('/', (req, res) => {
-  // Send a simple text message back to the visitor's browser
-  res.send('Welcome to the Campus Cafe API!');
+    res.send('Welcome to the CampusBite API!');
 });
 
-// 6. Create a new route for the cafe menu at "/api/menu"
-app.get('/api/menu', (req, res) => {
-  // res.json(...) converts our JavaScript list into JSON format and sends it back
-  res.json(menuItems);
-});
+// GET ALL MENU ITEMS
+app.get('/api/menu', async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT
+                id,
+                category,
+                food_type,
+                item_name,
+                description,
+                price_paise / 100.0 AS price,
+                image,
+                preparation_time,
+                availability_status
+            FROM menu_items
+            ORDER BY id
+        `);
 
-// 6b. GET "/api/orders" — return all placed pre-orders (useful for cafe staff!)
-app.get('/api/orders', (req, res) => {
-  res.json(orders);
-});
-
-// 6c. POST "/api/orders" — receive a new pre-order from React and save it
-app.post('/api/orders', (req, res) => {
-  // Read the data sent from the frontend inside req.body
-  const { studentName, pickupTime, items } = req.body;
-
-  // Check if the student forgot their name, pickup time, or sent an empty cart
-  if (!studentName || !pickupTime || !Array.isArray(items) || items.length === 0) {
-    // 400 means "Bad Request" (something was missing or invalid)
-    return res.status(400).json({ error: 'Please provide studentName, pickupTime, and at least one item.' });
-  }
-
-  // Calculate the total price safely on the backend using our official menuItems prices
-  let totalPrice = 0;
-  for (const cartItem of items) {
-    const officialItem = menuItems.find((m) => m.id === cartItem.id);
-    if (!officialItem) {
-      return res.status(400).json({ error: `Menu item with id ${cartItem.id} was not found.` });
+        res.json(result.rows);
+    } catch (error) {
+        console.error('Menu fetch error:', error.message);
+        res.status(500).json({ error: 'Unable to fetch menu' });
     }
-    totalPrice += officialItem.price * cartItem.quantity;
-  }
-
-  // Build the new order object
-  const newOrder = {
-    id: orders.length + 1,           // Give the order a simple number (#1, #2, ...)
-    studentName,
-    pickupTime,
-    items,
-    totalPrice,
-    status: 'PENDING',               // New orders start as PENDING
-    createdAt: new Date().toISOString(),
-  };
-
-  // Save the order to our list
-  orders.push(newOrder);
-
-  // 201 means "Created" — send back the saved order as confirmation
-  res.status(201).json(newOrder);
 });
 
-// 7. Turn on the server and listen for visitors at our PORT number
+// GET ONE MENU ITEM
+app.get('/api/menu/:id', async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ error: 'Invalid menu item ID' });
+        }
+
+        const result = await pool.query(`
+            SELECT
+                id,
+                category,
+                food_type,
+                item_name,
+                description,
+                price_paise / 100.0 AS price,
+                image,
+                preparation_time,
+                availability_status
+            FROM menu_items
+            WHERE id = $1
+        `, [id]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Menu item not found' });
+        }
+
+        res.json(result.rows[0]);
+    } catch (error) {
+        console.error('Single menu item error:', error.message);
+        res.status(500).json({ error: 'Unable to fetch menu item' });
+    }
+});
+
+// GET ALL ORDERS
+app.get('/api/orders', async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT
+                o.id,
+                o.order_number,
+                o.user_id,
+                o.slot_id,
+                o.source,
+                o.status,
+                o.total_amount_paise,
+                o.pickup_deadline,
+                o.created_at,
+                COALESCE(
+                    json_agg(
+                        json_build_object(
+                            'menu_item_id', oi.menu_item_id,
+                            'item_name', oi.item_name_snapshot,
+                            'quantity', oi.quantity,
+                            'unit_price_paise', oi.unit_price_paise,
+                            'preparation_time', oi.prep_minutes_snapshot
+                        )
+                    ) FILTER (WHERE oi.id IS NOT NULL),
+                    '[]'
+                ) AS items
+            FROM orders o
+            LEFT JOIN order_items oi ON o.id = oi.order_id
+            GROUP BY o.id
+            ORDER BY o.created_at DESC
+        `);
+
+        res.json(result.rows);
+    } catch (error) {
+        console.error('Orders fetch error:', error.message);
+        res.status(500).json({ error: 'Unable to fetch orders' });
+    }
+});
+
+// GET ONE ORDER
+app.get('/api/orders/:id', async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ error: 'Invalid order ID' });
+        }
+
+        const result = await pool.query(`
+            SELECT
+                o.id,
+                o.order_number,
+                o.user_id,
+                o.slot_id,
+                o.source,
+                o.status,
+                o.total_amount_paise,
+                o.pickup_deadline,
+                o.created_at,
+                COALESCE(
+                    json_agg(
+                        json_build_object(
+                            'menu_item_id', oi.menu_item_id,
+                            'item_name', oi.item_name_snapshot,
+                            'quantity', oi.quantity,
+                            'unit_price_paise', oi.unit_price_paise,
+                            'preparation_time', oi.prep_minutes_snapshot
+                        )
+                    ) FILTER (WHERE oi.id IS NOT NULL),
+                    '[]'
+                ) AS items
+            FROM orders o
+            LEFT JOIN order_items oi ON o.id = oi.order_id
+            WHERE o.id = $1
+            GROUP BY o.id
+        `, [id]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Order not found' });
+        }
+
+        res.json(result.rows[0]);
+    } catch (error) {
+        console.error('Single order fetch error:', error.message);
+        res.status(500).json({ error: 'Unable to fetch order' });
+    }
+});
+
+// CREATE ORDER
+app.post('/api/orders', async (req, res) => {
+    const { items } = req.body;
+
+    if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({
+            error: 'Please provide at least one order item.'
+        });
+    }
+
+    for (const item of items) {
+        if (
+            !Number.isInteger(Number(item.id)) ||
+            Number(item.id) <= 0 ||
+            !Number.isInteger(item.quantity) ||
+            item.quantity <= 0
+        ) {
+            return res.status(400).json({
+                error: 'Invalid menu item ID or quantity.'
+            });
+        }
+    }
+
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const itemIds = [...new Set(items.map(item => Number(item.id)))];
+
+        const menuResult = await client.query(`
+            SELECT
+                id,
+                item_name,
+                price_paise,
+                preparation_time,
+                availability_status
+            FROM menu_items
+            WHERE id = ANY($1::int[])
+            FOR SHARE
+        `, [itemIds]);
+
+        const menuMap = new Map(
+            menuResult.rows.map(item => [item.id, item])
+        );
+
+        let totalAmountPaise = 0;
+        const orderItems = [];
+
+        for (const cartItem of items) {
+            const menuItem = menuMap.get(Number(cartItem.id));
+
+            if (!menuItem) {
+                throw new Error(`Menu item ${cartItem.id} was not found.`);
+            }
+
+            if (menuItem.availability_status !== 'AVAILABLE') {
+                throw new Error(`${menuItem.item_name} is currently unavailable.`);
+            }
+
+            const quantity = cartItem.quantity;
+            const unitPrice = menuItem.price_paise;
+
+            totalAmountPaise += unitPrice * quantity;
+
+            orderItems.push({
+                menuItemId: menuItem.id,
+                itemName: menuItem.item_name,
+                quantity,
+                unitPricePaise: unitPrice,
+                preparationTime: menuItem.preparation_time
+            });
+        }
+
+        const orderNumber =
+            'CB-' + Date.now() + '-' +
+            crypto.randomBytes(3).toString('hex').toUpperCase();
+
+        const orderResult = await client.query(`
+            INSERT INTO orders (
+                order_number,
+                source,
+                status,
+                total_amount_paise
+            )
+            VALUES ($1, $2, $3, $4)
+            RETURNING *
+        `, [
+            orderNumber,
+            'PREORDER',
+            'PENDING_PAYMENT',
+            totalAmountPaise
+        ]);
+
+        const newOrder = orderResult.rows[0];
+
+        // SAVE INITIAL ORDER STATUS
+        await client.query(`
+            INSERT INTO order_events (
+                order_id,
+                old_status,
+                new_status
+            )
+            VALUES ($1, $2, $3)
+        `, [newOrder.id, null, newOrder.status]);
+
+        // SAVE ORDER ITEMS
+        for (const item of orderItems) {
+            await client.query(`
+                INSERT INTO order_items (
+                    order_id,
+                    menu_item_id,
+                    item_name_snapshot,
+                    quantity,
+                    unit_price_paise,
+                    prep_minutes_snapshot
+                )
+                VALUES ($1, $2, $3, $4, $5, $6)
+            `, [
+                newOrder.id,
+                item.menuItemId,
+                item.itemName,
+                item.quantity,
+                item.unitPricePaise,
+                item.preparationTime
+            ]);
+        }
+
+        // CREATE PENDING PAYMENT
+        await client.query(`
+            INSERT INTO payments (
+                order_id,
+                amount_paise,
+                status
+            )
+            VALUES ($1, $2, $3)
+        `, [newOrder.id, totalAmountPaise, 'PENDING']);
+
+        await client.query('COMMIT');
+
+        res.status(201).json({
+            message: 'Order created successfully. Payment is pending.',
+            order: {
+                id: newOrder.id,
+                order_number: newOrder.order_number,
+                source: newOrder.source,
+                status: newOrder.status,
+                total_amount_paise: newOrder.total_amount_paise,
+                total_amount_rupees: totalAmountPaise / 100,
+                items: orderItems
+            }
+        });
+
+    } catch (error) {
+        await client.query('ROLLBACK');
+
+        console.error('Order creation error:', error.message);
+        res.status(400).json({
+            error: error.message || 'Unable to create order'
+        });
+    } finally {
+        client.release();
+    }
+});
+
+// UPDATE ORDER STATUS AND SAVE HISTORY
+app.patch('/api/orders/:id/status', async (req, res) => {
+    const id = Number(req.params.id);
+    const { status } = req.body;
+
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'Invalid order ID' });
+    }
+
+    const allowedTransitions = {
+        PENDING_PAYMENT: ['PLACED'],
+        PLACED: ['ACCEPTED'],
+        ACCEPTED: ['PREPARING'],
+        PREPARING: ['READY'],
+        READY: ['COLLECTED']
+    };
+
+    if (
+        typeof status !== 'string' ||
+        !Object.values(allowedTransitions).flat().includes(status)
+    ) {
+        return res.status(400).json({ error: 'Invalid order status' });
+    }
+
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const orderResult = await client.query(
+            'SELECT * FROM orders WHERE id = $1 FOR UPDATE',
+            [id]
+        );
+
+        if (orderResult.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Order not found' });
+        }
+
+        const order = orderResult.rows[0];
+
+        if (!allowedTransitions[order.status]?.includes(status)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                error: `Cannot change status from ${order.status} to ${status}`
+            });
+        }
+
+        if (status === 'PLACED') {
+            const paymentResult = await client.query(
+                `SELECT status
+                 FROM payments
+                 WHERE order_id = $1
+                 ORDER BY id DESC
+                 LIMIT 1`,
+                [id]
+            );
+
+            if (
+                paymentResult.rows.length === 0 ||
+                paymentResult.rows[0].status !== 'SUCCESS'
+            ) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    error: 'Payment must be successful before placing the order.'
+                });
+            }
+        }
+
+        const updatedResult = await client.query(
+            `UPDATE orders
+             SET status = $1
+             WHERE id = $2
+             RETURNING id, order_number, status`,
+            [status, id]
+        );
+
+        await client.query(`
+            INSERT INTO order_events (
+                order_id,
+                old_status,
+                new_status
+            )
+            VALUES ($1, $2, $3)
+        `, [id, order.status, status]);
+
+        await client.query('COMMIT');
+
+        res.json({
+            message: 'Order status updated successfully',
+            order: updatedResult.rows[0]
+        });
+
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('Order status update error:', error.message);
+        res.status(500).json({ error: 'Unable to update order status' });
+    } finally {
+        client.release();
+    }
+});
+
+// GET AVAILABLE PICKUP SLOTS
+app.get('/api/pickup-slots', async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT
+                ps.id,
+                ps.start_at,
+                ps.end_at,
+                ps.max_orders,
+                COUNT(o.id)::int AS booked_orders,
+                (ps.max_orders - COUNT(o.id))::int AS remaining_orders
+            FROM pickup_slots ps
+            LEFT JOIN orders o
+                ON o.slot_id = ps.id
+                AND o.status != 'CANCELLED'
+            WHERE ps.is_open = true
+              AND ps.start_at > NOW()
+            GROUP BY ps.id
+            HAVING COUNT(o.id) < ps.max_orders
+            ORDER BY ps.start_at ASC
+        `);
+
+        res.json({
+            success: true,
+            total_slots: result.rows.length,
+            slots: result.rows
+        });
+
+    } catch (error) {
+        console.error('Pickup slots error:', error.message);
+        res.status(500).json({ error: 'Failed to fetch pickup slots' });
+    }
+});
+
+// CREATE A NEW PICKUP SLOT
+app.post('/api/pickup-slots', async (req, res) => {
+    try {
+        const { start_at, end_at, max_orders } = req.body;
+
+        if (!start_at || !end_at || max_orders === undefined) {
+            return res.status(400).json({
+                error: 'Start time, end time and maximum orders are required'
+            });
+        }
+
+        if (
+            !Number.isInteger(Number(max_orders)) ||
+            Number(max_orders) <= 0
+        ) {
+            return res.status(400).json({
+                error: 'Maximum orders must be a positive whole number'
+            });
+        }
+
+        const startDate = new Date(start_at);
+        const endDate = new Date(end_at);
+
+        if (
+            Number.isNaN(startDate.getTime()) ||
+            Number.isNaN(endDate.getTime()) ||
+            endDate <= startDate
+        ) {
+            return res.status(400).json({
+                error: 'Please provide valid dates. End time must be after start time.'
+            });
+        }
+
+        const result = await pool.query(
+            `INSERT INTO pickup_slots
+             (start_at, end_at, max_orders, is_open)
+             VALUES ($1, $2, $3, true)
+             RETURNING *`,
+            [start_at, end_at, Number(max_orders)]
+        );
+
+        res.status(201).json({
+            success: true,
+            message: 'Pickup slot created successfully',
+            slot: result.rows[0]
+        });
+
+    } catch (error) {
+        console.error('Create pickup slot error:', error.message);
+        res.status(500).json({ error: 'Failed to create pickup slot' });
+    }
+});
+
+// START SERVER - MUST BE LAST
 app.listen(PORT, () => {
-  // Print a message in the terminal so we know the server started safely
-  console.log(`Cafe server is running on http://localhost:${PORT}`);
+    console.log(
+        `CampusBite server running at http://localhost:${PORT}`
+    );
 });
