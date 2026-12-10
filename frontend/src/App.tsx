@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import './App.css';
 
+// Read the backend address from frontend/.env (Vite requires the VITE_ prefix)
+const API_URL = import.meta.env.VITE_API_URL;
+
 // Describe what ONE CampusBite menu item looks like
 interface MenuItem {
   id: number;
@@ -105,16 +108,27 @@ function App() {
 
   // Fetch all 58 items from our Express backend once when the page opens
   useEffect(() => {
-    fetch('http://localhost:5000/api/menu')
-      .then((response) => response.json())
-      .then((data: MenuItem[]) => {
+    // An async function inside useEffect (useEffect itself can't be async)
+    async function loadMenu() {
+      try {
+        const response = await fetch(`${API_URL}/api/menu`);
+
+        // fetch does NOT throw on 404/500, so we check this ourselves
+        if (!response.ok) {
+          throw new Error('Server replied with an error');
+        }
+
+        const data: MenuItem[] = await response.json();
         setMenuItems(data);
-        setLoading(false);
-      })
-      .catch(() => {
+      } catch {
         setError('Could not load menu. Make sure your backend server is running on port 5000!');
+      } finally {
+        // Runs in both cases, so "Loading..." always disappears
         setLoading(false);
-      });
+      }
+    }
+
+    loadMenu(); // call it once
   }, []);
 
   // Add a dish to the cart (or increase its quantity if it is already in the cart)
@@ -162,7 +176,7 @@ function App() {
     setSubmitting(true);
 
     try {
-      const response = await fetch('http://localhost:5000/api/orders', {
+      const response = await fetch(`${API_URL}/api/orders`, {
         method: 'POST', // POST sends new data to the backend
         headers: {
           'Content-Type': 'application/json', // Tell Express we are sending JSON
@@ -171,7 +185,8 @@ function App() {
         body: JSON.stringify({
           studentName: studentName.trim(),
           pickupTime: pickupTime.trim(),
-          items: cart,
+          // Send ONLY id and quantity. The server looks up the real prices itself.
+          items: cart.map((item) => ({ id: item.id, quantity: item.quantity })),
         }),
       });
 
