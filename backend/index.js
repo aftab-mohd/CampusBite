@@ -35,6 +35,7 @@ app.get('/api/menu', async (req, res) => {
         `);
 
         res.json(result.rows);
+
     } catch (error) {
         console.error('Menu fetch error:', error.message);
         res.status(500).json({ error: 'Unable to fetch menu' });
@@ -47,7 +48,9 @@ app.get('/api/menu/:id', async (req, res) => {
         const id = Number(req.params.id);
 
         if (!Number.isInteger(id) || id <= 0) {
-            return res.status(400).json({ error: 'Invalid menu item ID' });
+            return res.status(400).json({
+                error: 'Invalid menu item ID'
+            });
         }
 
         const result = await pool.query(`
@@ -66,13 +69,18 @@ app.get('/api/menu/:id', async (req, res) => {
         `, [id]);
 
         if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Menu item not found' });
+            return res.status(404).json({
+                error: 'Menu item not found'
+            });
         }
 
         res.json(result.rows[0]);
+
     } catch (error) {
         console.error('Single menu item error:', error.message);
-        res.status(500).json({ error: 'Unable to fetch menu item' });
+        res.status(500).json({
+            error: 'Unable to fetch menu item'
+        });
     }
 });
 
@@ -109,9 +117,12 @@ app.get('/api/orders', async (req, res) => {
         `);
 
         res.json(result.rows);
+
     } catch (error) {
         console.error('Orders fetch error:', error.message);
-        res.status(500).json({ error: 'Unable to fetch orders' });
+        res.status(500).json({
+            error: 'Unable to fetch orders'
+        });
     }
 });
 
@@ -121,7 +132,9 @@ app.get('/api/orders/:id', async (req, res) => {
         const id = Number(req.params.id);
 
         if (!Number.isInteger(id) || id <= 0) {
-            return res.status(400).json({ error: 'Invalid order ID' });
+            return res.status(400).json({
+                error: 'Invalid order ID'
+            });
         }
 
         const result = await pool.query(`
@@ -154,26 +167,40 @@ app.get('/api/orders/:id', async (req, res) => {
         `, [id]);
 
         if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Order not found' });
+            return res.status(404).json({
+                error: 'Order not found'
+            });
         }
 
         res.json(result.rows[0]);
+
     } catch (error) {
         console.error('Single order fetch error:', error.message);
-        res.status(500).json({ error: 'Unable to fetch order' });
+        res.status(500).json({
+            error: 'Unable to fetch order'
+        });
     }
 });
 
-// CREATE ORDER
+// CREATE ORDER WITH PICKUP SLOT CAPACITY CHECK
 app.post('/api/orders', async (req, res) => {
-    const { items } = req.body;
+    const { items, slot_id } = req.body;
 
+    // CHECK ORDER ITEMS
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({
             error: 'Please provide at least one order item.'
         });
     }
 
+    // CHECK PICKUP SLOT ID
+    if (!Number.isInteger(Number(slot_id)) || Number(slot_id) <= 0) {
+        return res.status(400).json({
+            error: 'Please provide a valid pickup slot ID.'
+        });
+    }
+
+    // VALIDATE EACH FOOD ITEM
     for (const item of items) {
         if (
             !Number.isInteger(Number(item.id)) ||
@@ -192,8 +219,48 @@ app.post('/api/orders', async (req, res) => {
     try {
         await client.query('BEGIN');
 
+        // LOCK PICKUP SLOT TO PREVENT OVERBOOKING
+        const slotResult = await client.query(
+            `SELECT *
+             FROM pickup_slots
+             WHERE id = $1
+             FOR UPDATE`,
+            [Number(slot_id)]
+        );
+
+        if (slotResult.rows.length === 0) {
+            throw new Error('Pickup slot not found.');
+        }
+
+        const pickupSlot = slotResult.rows[0];
+
+        if (!pickupSlot.is_open) {
+            throw new Error('This pickup slot is closed.');
+        }
+
+        if (new Date(pickupSlot.start_at) <= new Date()) {
+            throw new Error('This pickup slot has already started.');
+        }
+
+        // COUNT CUSTOMER ORDERS, NOT FOOD QUANTITIES
+        const bookingResult = await client.query(
+            `SELECT COUNT(*)::int AS booked_orders
+             FROM orders
+             WHERE slot_id = $1
+             AND status != 'CANCELLED'`,
+            [Number(slot_id)]
+        );
+
+        const bookedOrders = bookingResult.rows[0].booked_orders;
+
+        if (bookedOrders >= pickupSlot.max_orders) {
+            throw new Error('Sorry, this pickup slot is full.');
+        }
+
+        // GET MENU ITEM IDS
         const itemIds = [...new Set(items.map(item => Number(item.id)))];
 
+        // FETCH MENU ITEMS FROM DATABASE
         const menuResult = await client.query(`
             SELECT
                 id,
@@ -213,15 +280,20 @@ app.post('/api/orders', async (req, res) => {
         let totalAmountPaise = 0;
         const orderItems = [];
 
+        // CHECK FOOD AVAILABILITY AND CALCULATE TOTAL
         for (const cartItem of items) {
             const menuItem = menuMap.get(Number(cartItem.id));
 
             if (!menuItem) {
-                throw new Error(`Menu item ${cartItem.id} was not found.`);
+                throw new Error(
+                    `Menu item ${cartItem.id} was not found.`
+                );
             }
 
             if (menuItem.availability_status !== 'AVAILABLE') {
-                throw new Error(`${menuItem.item_name} is currently unavailable.`);
+                throw new Error(
+                    `${menuItem.item_name} is currently unavailable.`
+                );
             }
 
             const quantity = cartItem.quantity;
@@ -238,21 +310,25 @@ app.post('/api/orders', async (req, res) => {
             });
         }
 
+        // GENERATE UNIQUE ORDER NUMBER
         const orderNumber =
             'CB-' + Date.now() + '-' +
             crypto.randomBytes(3).toString('hex').toUpperCase();
 
+        // CREATE ORDER WITH PICKUP SLOT ID
         const orderResult = await client.query(`
             INSERT INTO orders (
                 order_number,
+                slot_id,
                 source,
                 status,
                 total_amount_paise
             )
-            VALUES ($1, $2, $3, $4)
+            VALUES ($1, $2, $3, $4, $5)
             RETURNING *
         `, [
             orderNumber,
+            Number(slot_id),
             'PREORDER',
             'PENDING_PAYMENT',
             totalAmountPaise
@@ -300,8 +376,13 @@ app.post('/api/orders', async (req, res) => {
                 status
             )
             VALUES ($1, $2, $3)
-        `, [newOrder.id, totalAmountPaise, 'PENDING']);
+        `, [
+            newOrder.id,
+            totalAmountPaise,
+            'PENDING'
+        ]);
 
+        // SAVE ALL CHANGES
         await client.query('COMMIT');
 
         res.status(201).json({
@@ -309,6 +390,7 @@ app.post('/api/orders', async (req, res) => {
             order: {
                 id: newOrder.id,
                 order_number: newOrder.order_number,
+                slot_id: newOrder.slot_id,
                 source: newOrder.source,
                 status: newOrder.status,
                 total_amount_paise: newOrder.total_amount_paise,
@@ -321,9 +403,11 @@ app.post('/api/orders', async (req, res) => {
         await client.query('ROLLBACK');
 
         console.error('Order creation error:', error.message);
+
         res.status(400).json({
             error: error.message || 'Unable to create order'
         });
+
     } finally {
         client.release();
     }
@@ -335,7 +419,9 @@ app.patch('/api/orders/:id/status', async (req, res) => {
     const { status } = req.body;
 
     if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({ error: 'Invalid order ID' });
+        return res.status(400).json({
+            error: 'Invalid order ID'
+        });
     }
 
     const allowedTransitions = {
@@ -350,7 +436,9 @@ app.patch('/api/orders/:id/status', async (req, res) => {
         typeof status !== 'string' ||
         !Object.values(allowedTransitions).flat().includes(status)
     ) {
-        return res.status(400).json({ error: 'Invalid order status' });
+        return res.status(400).json({
+            error: 'Invalid order status'
+        });
     }
 
     const client = await pool.connect();
@@ -365,18 +453,23 @@ app.patch('/api/orders/:id/status', async (req, res) => {
 
         if (orderResult.rows.length === 0) {
             await client.query('ROLLBACK');
-            return res.status(404).json({ error: 'Order not found' });
+
+            return res.status(404).json({
+                error: 'Order not found'
+            });
         }
 
         const order = orderResult.rows[0];
 
         if (!allowedTransitions[order.status]?.includes(status)) {
             await client.query('ROLLBACK');
+
             return res.status(400).json({
                 error: `Cannot change status from ${order.status} to ${status}`
             });
         }
 
+        // PAYMENT MUST BE SUCCESSFUL BEFORE PLACING ORDER
         if (status === 'PLACED') {
             const paymentResult = await client.query(
                 `SELECT status
@@ -392,6 +485,7 @@ app.patch('/api/orders/:id/status', async (req, res) => {
                 paymentResult.rows[0].status !== 'SUCCESS'
             ) {
                 await client.query('ROLLBACK');
+
                 return res.status(400).json({
                     error: 'Payment must be successful before placing the order.'
                 });
@@ -406,6 +500,7 @@ app.patch('/api/orders/:id/status', async (req, res) => {
             [status, id]
         );
 
+        // SAVE ORDER STATUS HISTORY
         await client.query(`
             INSERT INTO order_events (
                 order_id,
@@ -424,8 +519,13 @@ app.patch('/api/orders/:id/status', async (req, res) => {
 
     } catch (error) {
         await client.query('ROLLBACK');
+
         console.error('Order status update error:', error.message);
-        res.status(500).json({ error: 'Unable to update order status' });
+
+        res.status(500).json({
+            error: 'Unable to update order status'
+        });
+
     } finally {
         client.release();
     }
@@ -461,7 +561,10 @@ app.get('/api/pickup-slots', async (req, res) => {
 
     } catch (error) {
         console.error('Pickup slots error:', error.message);
-        res.status(500).json({ error: 'Failed to fetch pickup slots' });
+
+        res.status(500).json({
+            error: 'Failed to fetch pickup slots'
+        });
     }
 });
 
@@ -514,9 +617,59 @@ app.post('/api/pickup-slots', async (req, res) => {
 
     } catch (error) {
         console.error('Create pickup slot error:', error.message);
-        res.status(500).json({ error: 'Failed to create pickup slot' });
+
+        res.status(500).json({
+            error: 'Failed to create pickup slot'
+        });
     }
 });
+
+
+ // UPDATE FOOD ITEM AVAILABILITY
+app.patch('/api/menu/:id/availability', async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const { availability_status } = req.body;
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({
+                error: 'Invalid menu item ID'
+            });
+        }
+
+        if (!['AVAILABLE', 'UNAVAILABLE'].includes(availability_status)) {
+            return res.status(400).json({
+                error: 'Status must be AVAILABLE or UNAVAILABLE'
+            });
+        }
+
+        const result = await pool.query(
+            `UPDATE menu_items
+             SET availability_status = $1
+             WHERE id = $2
+             RETURNING id, item_name, availability_status`,
+            [availability_status, id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: 'Menu item not found'
+            });
+        }
+
+        res.json({
+            message: 'Food availability updated successfully',
+            item: result.rows[0]
+        });
+
+    } catch (error) {
+        console.error('Availability update error:', error.message);
+        res.status(500).json({
+            error: 'Unable to update food availability'
+        });
+    }
+});
+
 
 // START SERVER - MUST BE LAST
 app.listen(PORT, () => {
