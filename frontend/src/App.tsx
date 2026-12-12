@@ -4,6 +4,55 @@ import './App.css';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
+// RAZORPAY CHECKOUT TYPES
+interface RazorpayResponse {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  handler: (response: RazorpayResponse) => void;
+  modal?: {
+    ondismiss?: () => void;
+  };
+  theme?: {
+    color: string;
+  };
+}
+
+declare global {
+  interface Window {
+    Razorpay: new (options: RazorpayOptions) => {
+      open: () => void;
+    };
+  }
+}
+
+// LOAD RAZORPAY CHECKOUT SCRIPT
+function loadRazorpay(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+
+    document.body.appendChild(script);
+  });
+}
+
 interface MenuItem {
   id: number;
   category: string;
@@ -125,7 +174,7 @@ function App() {
   const [confirmedOrder, setConfirmedOrder] =
     useState<ConfirmedOrder | null>(null);
 
-  // Load menu and available pickup slots when the page opens.
+  // LOAD MENU AND PICKUP SLOTS
   useEffect(() => {
     async function loadMenu() {
       try {
@@ -171,6 +220,7 @@ function App() {
     loadPickupSlots();
   }, []);
 
+  // ADD FOOD TO CART
   function addToCart(item: MenuItem) {
     setCart((prevCart) => {
       const existingItem = prevCart.find(
@@ -189,6 +239,7 @@ function App() {
     });
   }
 
+  // UPDATE CART QUANTITY
   function updateQuantity(id: number, change: number) {
     setCart((prevCart) =>
       prevCart
@@ -211,10 +262,15 @@ function App() {
     0
   );
 
-  // Send the order with the selected pickup slot ID.
+  // PLACE ORDER AND OPEN RAZORPAY
   async function handlePlaceOrder(event: React.FormEvent) {
     event.preventDefault();
     setOrderError('');
+
+    if (!studentName.trim()) {
+      setOrderError('Please enter your name.');
+      return;
+    }
 
     if (!pickupSlotId) {
       setOrderError('Please select a pickup slot.');
@@ -229,7 +285,8 @@ function App() {
     setSubmitting(true);
 
     try {
-      const response = await fetch(`${API_URL}/api/orders`, {
+      // STEP 1: CREATE CAMPUSBITE ORDER
+      const orderResponse = await fetch(`${API_URL}/api/orders`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -243,54 +300,176 @@ function App() {
         }),
       });
 
-      const data = await response.json();
+      const orderData = await orderResponse.json();
 
-      if (!response.ok) {
-        setOrderError(data.error || 'Could not place pre-order.');
-      } else {
-        const order = data.order || data;
+      if (!orderResponse.ok) {
+        throw new Error(orderData.error || 'Could not place order.');
+      }
 
-        const selectedSlot = pickupSlots.find(
-          (slot) => slot.id === Number(pickupSlotId)
+      const order = orderData.order || orderData;
+
+      // STEP 2: CREATE RAZORPAY PAYMENT ORDER
+      const paymentResponse = await fetch(
+        `${API_URL}/api/payments/create-order`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            order_id: order.id,
+          }),
+        }
+      );
+
+      const paymentData = await paymentResponse.json();
+
+      if (!paymentResponse.ok) {
+        throw new Error(
+          paymentData.error || 'Could not create payment.'
         );
+      }
 
-        setConfirmedOrder({
-          id: order.id,
-          order_number: order.order_number,
-          status: order.status,
-          total_amount_paise: order.total_amount_paise,
-          studentName: studentName.trim(),
-          pickupTime: selectedSlot
-            ? formatSlotTime(selectedSlot.start_at)
-            : 'Selected slot',
-        });
+      // STEP 3: LOAD RAZORPAY CHECKOUT
+      const loaded = await loadRazorpay();
 
-        setCart([]);
-        setStudentName('');
-        
-        // Refresh slot capacity after a successful order.
-        const slotsResponse = await fetch(
-          `${API_URL}/api/pickup-slots`
-        );
+      if (!loaded) {
+        throw new Error('Could not load Razorpay Checkout.');
+      }
 
-        if (slotsResponse.ok) {
-          const slotsData = await slotsResponse.json();
-          const updatedSlots: PickupSlot[] = slotsData.slots || [];
-          setPickupSlots(updatedSlots);
+      const selectedSlot = pickupSlots.find(
+        (slot) => slot.id === Number(pickupSlotId)
+      );
 
-          if (!updatedSlots.some(
-            (slot) => slot.id === Number(pickupSlotId)
-          )) {
-            setPickupSlotId(
-              updatedSlots.length > 0
-                ? String(updatedSlots[0].id)
-                : ''
+      const currentStudentName = studentName.trim();
+
+      // STEP 4: OPEN RAZORPAY CHECKOUT
+      const options: RazorpayOptions = {
+        key: paymentData.key_id,
+        amount: paymentData.amount,
+        currency: paymentData.currency,
+        name: 'CampusBite',
+        description: 'Campus Cafe Pre-Order',
+        order_id: paymentData.razorpay_order_id,
+
+        // STEP 5: VERIFY PAYMENT
+        handler: async (payment: RazorpayResponse) => {
+          try {
+            const verifyResponse = await fetch(
+              `${API_URL}/api/payments/verify`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  campusbite_order_id: order.id,
+                  razorpay_order_id: payment.razorpay_order_id,
+                  razorpay_payment_id: payment.razorpay_payment_id,
+                  razorpay_signature: payment.razorpay_signature,
+                }),
+              }
+            );
+
+            const verifyData = await verifyResponse.json();
+
+            if (!verifyResponse.ok) {
+              throw new Error(
+                verifyData.error || 'Payment verification failed.'
+              );
+            }
+
+            // STEP 6: CHANGE ORDER STATUS TO PLACED
+            const statusResponse = await fetch(
+              `${API_URL}/api/orders/${order.id}/status`,
+              {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  status: 'PLACED',
+                }),
+              }
+            );
+
+            const statusData = await statusResponse.json();
+
+            if (!statusResponse.ok) {
+              throw new Error(
+                statusData.error || 'Could not confirm the order.'
+              );
+            }
+
+            // STEP 7: SHOW SUCCESSFUL ORDER
+            setConfirmedOrder({
+              id: order.id,
+              order_number: order.order_number,
+              status: 'PLACED',
+              total_amount_paise: order.total_amount_paise,
+              studentName: currentStudentName,
+              pickupTime: selectedSlot
+                ? `${formatSlotTime(selectedSlot.start_at)} - ${formatSlotTime(selectedSlot.end_at)}`
+                : 'Selected slot',
+            });
+
+            setCart([]);
+            setStudentName('');
+
+            // REFRESH PICKUP SLOT CAPACITY
+            const slotsResponse = await fetch(
+              `${API_URL}/api/pickup-slots`
+            );
+
+            if (slotsResponse.ok) {
+              const slotsData = await slotsResponse.json();
+              const updatedSlots: PickupSlot[] = slotsData.slots || [];
+
+              setPickupSlots(updatedSlots);
+
+              if (
+                !updatedSlots.some(
+                  (slot) => slot.id === Number(pickupSlotId)
+                )
+              ) {
+                setPickupSlotId(
+                  updatedSlots.length > 0
+                    ? String(updatedSlots[0].id)
+                    : ''
+                );
+              }
+            }
+          } catch (error) {
+            setOrderError(
+              error instanceof Error
+                ? error.message
+                : 'Payment confirmation failed.'
             );
           }
-        }
-      }
-    } catch {
-      setOrderError('Could not reach the backend server on port 5000.');
+        },
+
+        modal: {
+          ondismiss: () => {
+            setOrderError(
+              'Payment was not completed. Your order is still pending payment.'
+            );
+          },
+        },
+
+        theme: {
+          color: '#2563eb',
+        },
+      };
+
+      const razorpay = new window.Razorpay(options);
+      razorpay.open();
+
+    } catch (error) {
+      setOrderError(
+        error instanceof Error
+          ? error.message
+          : 'Could not complete your order.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -393,7 +572,7 @@ function App() {
                   !pickupSlotId
                 }
               >
-                {submitting ? 'Placing Order...' : 'Place Pre-Order'}
+                {submitting ? 'Processing...' : 'Place Pre-Order & Pay'}
               </button>
             </form>
 
@@ -405,8 +584,10 @@ function App() {
 
         {confirmedOrder && (
           <div className="order-success">
-            <h3>Order Created Successfully!</h3>
-            <p>Order ID: {confirmedOrder.order_number || confirmedOrder.id}</p>
+            <h3>Order Confirmed Successfully!</h3>
+            <p>
+              Order ID: {confirmedOrder.order_number || confirmedOrder.id}
+            </p>
             <p>Student: {confirmedOrder.studentName}</p>
             <p>Pickup: {confirmedOrder.pickupTime}</p>
             <p>
@@ -416,7 +597,7 @@ function App() {
                 : totalPrice}
             </p>
             <p>Status: {confirmedOrder.status}</p>
-            <p>Payment is pending. Complete payment before the order is prepared.</p>
+            <p>Payment successful. Your order is confirmed!</p>
           </div>
         )}
       </section>
@@ -487,3 +668,4 @@ function App() {
 }
 
 export default App;
+

@@ -1,8 +1,14 @@
-
+const Razorpay = require('razorpay');
 const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
 const pool = require('./config/db');
+require('dotenv').config();
+
+const razorpay = new Razorpay({
+    key_id: process.env.RAZORPAY_KEY_ID,
+    key_secret: process.env.RAZORPAY_KEY_SECRET
+});
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -127,18 +133,13 @@ app.get('/api/orders', async (req, res) => {
 });
 
 // GET ONE ORDER
+
 app.get('/api/orders/:id', async (req, res) => {
     try {
         const id = Number(req.params.id);
 
-        if (!Number.isInteger(id) || id <= 0) {
-            return res.status(400).json({
-                error: 'Invalid order ID'
-            });
-        }
-
-        const result = await pool.query(`
-            SELECT
+        const result = await pool.query(
+            `SELECT
                 o.id,
                 o.order_number,
                 o.user_id,
@@ -148,23 +149,13 @@ app.get('/api/orders/:id', async (req, res) => {
                 o.total_amount_paise,
                 o.pickup_deadline,
                 o.created_at,
-                COALESCE(
-                    json_agg(
-                        json_build_object(
-                            'menu_item_id', oi.menu_item_id,
-                            'item_name', oi.item_name_snapshot,
-                            'quantity', oi.quantity,
-                            'unit_price_paise', oi.unit_price_paise,
-                            'preparation_time', oi.prep_minutes_snapshot
-                        )
-                    ) FILTER (WHERE oi.id IS NOT NULL),
-                    '[]'
-                ) AS items
-            FROM orders o
-            LEFT JOIN order_items oi ON o.id = oi.order_id
-            WHERE o.id = $1
-            GROUP BY o.id
-        `, [id]);
+                s.start_at AS pickup_start,
+                s.end_at AS pickup_end
+             FROM orders o
+             LEFT JOIN pickup_slots s ON o.slot_id = s.id
+             WHERE o.id = $1`,
+            [id]
+        );
 
         if (result.rows.length === 0) {
             return res.status(404).json({
@@ -172,15 +163,32 @@ app.get('/api/orders/:id', async (req, res) => {
             });
         }
 
-        res.json(result.rows[0]);
+        const order = result.rows[0];
+
+        const itemsResult = await pool.query(
+            `SELECT
+                menu_item_id,
+                item_name_snapshot AS item_name,
+                quantity,
+                unit_price_paise,
+                prep_minutes_snapshot AS preparation_time
+             FROM order_items
+             WHERE order_id = $1`,
+            [id]
+        );
+
+        order.items = itemsResult.rows;
+
+        res.json(order);
 
     } catch (error) {
-        console.error('Single order fetch error:', error.message);
+        console.error('Order details error:', error.message);
         res.status(500).json({
-            error: 'Unable to fetch order'
+            error: 'Unable to fetch order details'
         });
     }
 });
+
 
 // CREATE ORDER WITH PICKUP SLOT CAPACITY CHECK
 app.post('/api/orders', async (req, res) => {
@@ -669,6 +677,148 @@ app.patch('/api/menu/:id/availability', async (req, res) => {
         });
     }
 });
+
+// CREATE RAZORPAY PAYMENT ORDER
+app.post('/api/payments/create-order', async (req, res) => {
+    try {
+        const { order_id } = req.body;
+
+        if (!order_id || !Number.isInteger(Number(order_id))) {
+            return res.status(400).json({
+                error: 'Valid order ID is required'
+            });
+        }
+
+        // Find the CampusBite order
+        const orderResult = await pool.query(
+            `SELECT * FROM orders WHERE id = $1`,
+            [Number(order_id)]
+        );
+
+        if (orderResult.rows.length === 0) {
+            return res.status(404).json({
+                error: 'Order not found'
+            });
+        }
+
+        const order = orderResult.rows[0];
+
+        if (order.status !== 'PENDING_PAYMENT') {
+            return res.status(400).json({
+                error: 'Order is not awaiting payment'
+            });
+        }
+
+        // Create Razorpay payment order
+        const razorpayOrder = await razorpay.orders.create({
+            amount: order.total_amount_paise,
+            currency: 'INR',
+            receipt: order.order_number
+        });
+
+        // Save Razorpay order ID in database
+        await pool.query(
+            `UPDATE payments
+             SET provider_order_id = $1
+             WHERE order_id = $2`,
+            [razorpayOrder.id, order.id]
+        );
+
+        res.json({
+            message: 'Payment order created successfully',
+            key_id: process.env.RAZORPAY_KEY_ID,
+            razorpay_order_id: razorpayOrder.id,
+            amount: razorpayOrder.amount,
+            currency: razorpayOrder.currency,
+            campusbite_order_id: order.id
+        });
+
+    } catch (error) {
+        console.error('Razorpay order creation error:', error.message);
+
+        res.status(500).json({
+            error: 'Unable to create payment order'
+        });
+    }
+});
+
+
+// VERIFY RAZORPAY PAYMENT
+app.post('/api/payments/verify', async (req, res) => {
+    try {
+        const {
+            campusbite_order_id,
+            razorpay_order_id,
+            razorpay_payment_id,
+            razorpay_signature
+        } = req.body;
+
+        // CHECK REQUIRED DETAILS
+        if (
+            !campusbite_order_id ||
+            !razorpay_order_id ||
+            !razorpay_payment_id ||
+            !razorpay_signature
+        ) {
+            return res.status(400).json({
+                error: 'Payment details are incomplete'
+            });
+        }
+
+        // GENERATE EXPECTED PAYMENT SIGNATURE
+        const expectedSignature = crypto
+            .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+            .update(razorpay_order_id + '|' + razorpay_payment_id)
+            .digest('hex');
+
+        // VERIFY SIGNATURE SAFELY
+        const expectedBuffer = Buffer.from(expectedSignature);
+        const receivedBuffer = Buffer.from(razorpay_signature);
+
+        if (
+            expectedBuffer.length !== receivedBuffer.length ||
+            !crypto.timingSafeEqual(expectedBuffer, receivedBuffer)
+        ) {
+            return res.status(400).json({
+                error: 'Invalid payment signature'
+            });
+        }
+
+        // UPDATE PAYMENT STATUS IN DATABASE
+        const result = await pool.query(
+            `UPDATE payments
+             SET provider_payment_id = $1,
+                 status = 'SUCCESS'
+             WHERE order_id = $2
+               AND provider_order_id = $3
+             RETURNING id, order_id, status`,
+            [
+                razorpay_payment_id,
+                Number(campusbite_order_id),
+                razorpay_order_id
+            ]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: 'Matching payment record not found'
+            });
+        }
+
+        res.json({
+            message: 'Payment verified successfully',
+            payment: result.rows[0]
+        });
+
+    } catch (error) {
+        console.error('Payment verification error:', error.message);
+
+        res.status(500).json({
+            error: 'Unable to verify payment'
+        });
+    }
+});
+
 
 
 // START SERVER - MUST BE LAST
