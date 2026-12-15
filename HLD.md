@@ -1,80 +1,159 @@
 # High-Level Design (HLD) — CampusBite
 
-## 1. System Architecture
-CampusBite uses a decoupled **Client–Server Architecture** with separate `frontend/` and `backend/` applications communicating over HTTP/JSON REST APIs.
+## 1. Project Overview
+
+CampusBite is a university cafe pre-order web application that allows students to browse the cafe menu, place food orders in advance, select pickup slots, and pay online.
+
+The cafe staff use a separate management application to view orders, manage food availability, and update order preparation status.
+
+The system aims to reduce waiting time during college lunch breaks and improve cafe order management.
+
+## 2. System Architecture
+
+CampusBite follows a client-server architecture with two separate React applications, one Node.js backend, and a PostgreSQL database.
 
 ```text
-+-----------------------------------+
-|        Student Browser            |
-|  React + TypeScript + Vite        |
-|  (http://localhost:5173)          |
-+-----------------+-----------------+
-                  |
-                  |  HTTP / JSON (CORS enabled)
-                  |  GET /api/menu, POST /api/orders
-                  v
-+-----------------------------------+
-|        Backend REST API           |
-|  Node.js + Express.js             |
-|  (http://localhost:5000)          |
-+--------+-----------------+--------+
-         |                 |
-         v                 v
-+-----------------+ +-------------------+
-|   PostgreSQL    | |     MongoDB       |
-|  (Planned DB)   | |   (Planned DB)    |
-|  menu_items,    | |  AI chat history, |
-|  orders         | |  reviews/logs     |
-+-----------------+ +-------------------+
++---------------------------+     +---------------------------+
+|       Student App         |     |     Management App        |
+|    React + TypeScript     |     |    React + TypeScript     |
+|                           |     |                           |
+| Menu, Cart, Pickup Slots  |     | Dashboard, Orders,        |
+| Online Payment            |     | Food Availability         |
++-------------+-------------+     +-------------+-------------+
+              |                                 |
+              +---------------+-----------------+
+                              |
+                         HTTP / JSON
+                         REST APIs
+                              |
+                 +------------v------------+
+                 |       Backend API       |
+                 |     Node.js + Express   |
+                 |        Port 5000        |
+                 +------------+------------+
+                              |
+                 +------------v------------+
+                 |       PostgreSQL        |
+                 |                         |
+                 | Menu, Orders, Payments, |
+                 | Pickup Slots, Users,    |
+                 | Order Events            |
+                 +-------------------------+
+
+                              |
+                 +------------v------------+
+                 |        Razorpay         |
+                 |     Payment Gateway     |
+                 |       Test Mode         |
+                 +-------------------------+
 ```
 
----
-
-## 2. Technology Stack
+## 3. Technology Stack
 
 | Layer | Technology | Purpose |
-| :--- | :--- | :--- |
-| **Frontend** | React 19, TypeScript, Vite | Fast single-page UI for menu browsing, cart state, and pre-order checkout |
-| **Backend** | Node.js, Express 5, CORS, dotenv | REST API server handling routing, validation, and price calculation |
-| **Relational DB (Planned)** | PostgreSQL (`pg`) | Structured storage for `menu_items` and `orders` with strict schemas |
-| **NoSQL DB (Planned)** | MongoDB | Flexible JSON-document storage for AI assistant chats and feedback |
-| **AI Layer (Planned)** | AI Assistant Integration | Answers student menu questions and recommends dishes |
+|---|---|---|
+| Student Frontend | React 19, TypeScript, Vite | Menu browsing, cart and student checkout |
+| Management Frontend | React, TypeScript, Vite | Cafe dashboard and order management |
+| Backend | Node.js, Express.js | REST API and business logic |
+| Database | PostgreSQL | Persistent storage of menu, orders and payments |
+| Database Driver | pg | Backend connection to PostgreSQL |
+| Payment Gateway | Razorpay | Online payment processing |
+| Middleware | CORS, express.json, dotenv | API communication, JSON parsing and environment configuration |
+| Version Control | Git and GitHub | Source code management |
 
----
+## 4. Application Modules
 
-## 3. Module Responsibilities
+### A. Student Application (`frontend/`)
 
-### A. Frontend (`frontend/`)
-- Fetches the full menu once on page load (`GET /api/menu`).
-- Organizes dishes into `8` category sections and Veg/Non-Veg subsections.
-- Manages local UI state (`cart`, `studentName`, `pickupTime`, `loading`, `error`, `confirmedOrder`).
-- Sends checkout requests (`POST /api/orders`) and renders confirmation or error messages.
+Responsibilities:
 
-### B. Backend (`backend/`)
-- Loads Express middleware:
-  - `cors()` so the React app (`localhost:5173`) is allowed to call the API (`localhost:5000`).
-  - `express.json()` so incoming JSON request bodies are parsed into `req.body`.
-- Exposes REST endpoints (`/`, `/api/menu`, `/api/orders`).
-- Validates order payloads and computes authoritative `totalPrice` from `menuData.js` (to be migrated to PostgreSQL).
+- Displays the cafe menu containing 58 food items.
+- Organizes menu items into categories.
+- Displays food prices, descriptions and preparation times.
+- Shows food availability.
+- Allows students to add items to their cart and change quantities.
+- Displays available pickup slots.
+- Creates pre-orders through the backend.
+- Opens Razorpay Checkout for payment.
+- Displays order confirmation after successful payment.
 
----
+### B. Cafe Management Application (`management-app/`)
 
-## 4. Key Data Flows
+Responsibilities:
+
+- Displays the cafe management dashboard.
+- Shows order statistics.
+- Displays incoming pre-orders.
+- Allows staff to view order details.
+- Displays order placement time and pickup start/end times.
+- Allows staff to accept orders.
+- Updates order status through the preparation workflow.
+- Allows staff to mark orders as ready and collected.
+- Allows staff to mark food items as available or unavailable.
+
+### C. Backend (`backend/`)
+
+Responsibilities:
+
+- Provides REST API endpoints.
+- Connects to PostgreSQL.
+- Retrieves menu and order information.
+- Validates order details.
+- Calculates order totals using database prices.
+- Checks pickup slot availability and capacity.
+- Creates pending payment records.
+- Creates Razorpay payment orders.
+- Verifies payment signatures.
+- Updates payment and order statuses.
+- Maintains order status history.
+
+### D. Database
+
+PostgreSQL stores the application's structured data.
+
+Main tables:
+
+- `users`
+- `menu_items`
+- `pickup_slots`
+- `orders`
+- `order_items`
+- `payments`
+- `kitchen_load`
+- `order_events`
+
+### E. Payment Gateway
+
+Razorpay is integrated in Test Mode.
+
+Payment workflow:
+
+1. Student submits a pre-order.
+2. Backend creates a CampusBite order with `PENDING_PAYMENT` status.
+3. Backend creates a Razorpay payment order.
+4. Razorpay Checkout opens in the Student App.
+5. Student completes the test payment.
+6. Backend verifies the payment signature.
+7. Payment status changes to `SUCCESS`.
+8. CampusBite order status changes to `PLACED`.
+
+## 5. Key Data Flows
 
 ### Flow 1: Loading the Menu
-1. User opens `http://localhost:5173`.
-2. `App.tsx` triggers `useEffect` on mount and calls `GET http://localhost:5000/api/menu`.
-3. Express returns the `58` menu items from `menuData.js` as JSON.
-4. React stores them in `menuItems` state and renders `MenuGrid` sections.
+
+1. Student opens the Student App.
+2. React requests `GET /api/menu`.
+3. Backend retrieves menu items from PostgreSQL.
+4. Backend returns menu data as JSON.
+5. Student App displays the available dishes.
 
 ### Flow 2: Placing a Pre-Order
-1. Student adds items to cart and fills in `studentName` and `pickupTime`.
-2. Frontend sends `POST http://localhost:5000/api/orders` with JSON `{ studentName, pickupTime, items }`.
-3. Backend validates fields, looks up each `id` in `menuItems`, calculates `totalPrice`, creates an order object with status `PENDING`, and returns HTTP `201`.
-4. Frontend clears the cart and displays the confirmed order details.
 
----
-
-## 5. Why Two Databases? (Design Decision)
-- **PostgreSQL:** Best for financial/transactional data (`menu_items`, `orders`) where strict columns, data types, and relationships prevent errors.
-- **MongoDB:** Best for unstructured or evolving data like AI conversation logs and user reviews.
+1. Student selects food items.
+2. Student adds items to the cart.
+3. Student selects an available pickup slot.
+4. Student submits the order.
+5. Backend validates the menu items and pickup slot.
+6. Backend checks slot capacity.
+7. Backend calculates the total amount.
+8. Backend saves the order, ordernext
