@@ -1,9 +1,10 @@
+require('dotenv').config();
+
 const Razorpay = require('razorpay');
 const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
 const pool = require('./config/db');
-require('dotenv').config();
 
 const razorpay = new Razorpay({
     key_id: process.env.RAZORPAY_KEY_ID,
@@ -133,7 +134,6 @@ app.get('/api/orders', async (req, res) => {
 });
 
 // GET ONE ORDER
-
 app.get('/api/orders/:id', async (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -419,9 +419,7 @@ app.post('/api/orders', async (req, res) => {
     } finally {
         client.release();
     }
-});
-
-// UPDATE ORDER STATUS AND SAVE HISTORY
+});// UPDATE ORDER STATUS AND SAVE HISTORY
 app.patch('/api/orders/:id/status', async (req, res) => {
     const id = Number(req.params.id);
     const { status } = req.body;
@@ -633,7 +631,7 @@ app.post('/api/pickup-slots', async (req, res) => {
 });
 
 
- // UPDATE FOOD ITEM AVAILABILITY
+// UPDATE FOOD ITEM AVAILABILITY
 app.patch('/api/menu/:id/availability', async (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -676,9 +674,7 @@ app.patch('/api/menu/:id/availability', async (req, res) => {
             error: 'Unable to update food availability'
         });
     }
-});
-
-// CREATE RAZORPAY PAYMENT ORDER
+});// CREATE RAZORPAY PAYMENT ORDER
 app.post('/api/payments/create-order', async (req, res) => {
     try {
         const { order_id } = req.body;
@@ -734,14 +730,16 @@ app.post('/api/payments/create-order', async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Razorpay order creation error:', error.message);
+        console.error('RAZORPAY ERROR MESSAGE:', error?.message);
+        console.error('RAZORPAY ERROR OBJECT:', error?.error);
+        console.error('RAZORPAY RESPONSE:', error?.response?.data);
+        console.error('RAZORPAY FULL ERROR:', error);
 
         res.status(500).json({
             error: 'Unable to create payment order'
         });
     }
 });
-
 
 // VERIFY RAZORPAY PAYMENT
 app.post('/api/payments/verify', async (req, res) => {
@@ -818,7 +816,6 @@ app.post('/api/payments/verify', async (req, res) => {
         });
     }
 });
-
 
 
 // START SERVER - MUST BE LAST
