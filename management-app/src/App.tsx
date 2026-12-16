@@ -34,21 +34,46 @@ type OrderDetails = Order & {
   }[]
 }
 
+type AIRecommendation = {
+  _id: string
+  studentName: string
+  preferences: string
+  recommendedFoods: string[]
+  explanation: string
+  createdAt: string
+}
+
 function App() {
   const [page, setPage] = useState('Dashboard')
+
   const [orders, setOrders] = useState<Order[]>([])
   const [menu, setMenu] = useState<MenuItem[]>([])
-  const [selectedOrder, setSelectedOrder] = useState<OrderDetails | null>(null)
+
+  const [selectedOrder, setSelectedOrder] =
+    useState<OrderDetails | null>(null)
+
   const [detailsLoading, setDetailsLoading] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const [aiRecommendations, setAiRecommendations] =
+    useState<AIRecommendation[]>([])
+
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
+
   async function loadOrders() {
     try {
       setError('')
+
       const response = await fetch(`${API}/api/orders`)
-      if (!response.ok) throw new Error()
+
+      if (!response.ok) {
+        throw new Error('Could not load orders.')
+      }
+
       const data = await response.json()
+
       setOrders(Array.isArray(data) ? data : data.orders || [])
     } catch {
       setError('Could not connect to the CampusBite server.')
@@ -60,18 +85,52 @@ function App() {
   async function loadMenu() {
     try {
       setError('')
+
       const response = await fetch(`${API}/api/menu`)
-      if (!response.ok) throw new Error()
+
+      if (!response.ok) {
+        throw new Error('Could not load menu.')
+      }
+
       const data = await response.json()
+
       setMenu(Array.isArray(data) ? data : data.menu || [])
     } catch {
       setError('Could not load food items.')
     }
   }
 
+  async function loadAIRecommendations() {
+    try {
+      setAiLoading(true)
+      setAiError('')
+
+      const response = await fetch(
+        `${API}/api/ai/recommendations`
+      )
+
+      if (!response.ok) {
+        throw new Error('Could not fetch AI recommendations.')
+      }
+
+      const data = await response.json()
+
+      setAiRecommendations(
+        Array.isArray(data.recommendations)
+          ? data.recommendations
+          : []
+      )
+    } catch {
+      setAiError('Could not load AI recommendations.')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   async function viewOrderDetails(id: number) {
     try {
       setDetailsLoading(true)
+
       const response = await fetch(`${API}/api/orders/${id}`)
       const data = await response.json()
 
@@ -90,11 +149,16 @@ function App() {
 
   async function updateStatus(id: number, status: string) {
     try {
-      const response = await fetch(`${API}/api/orders/${id}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      })
+      const response = await fetch(
+        `${API}/api/orders/${id}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ status }),
+        }
+      )
 
       const data = await response.json()
 
@@ -111,11 +175,18 @@ function App() {
 
   async function updateAvailability(id: number, status: string) {
     try {
-      const response = await fetch(`${API}/api/menu/${id}/availability`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ availability_status: status }),
-      })
+      const response = await fetch(
+        `${API}/api/menu/${id}/availability`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            availability_status: status,
+          }),
+        }
+      )
 
       const data = await response.json()
 
@@ -125,6 +196,7 @@ function App() {
       }
 
       await loadMenu()
+
       alert('Food availability updated successfully!')
     } catch {
       alert('Could not connect to the server.')
@@ -134,40 +206,69 @@ function App() {
   useEffect(() => {
     loadOrders()
     loadMenu()
+    loadAIRecommendations()
   }, [])
 
-  const pending = orders.filter(order => order.status === 'PLACED').length
-  const preparing = orders.filter(order => order.status === 'PREPARING').length
-  const ready = orders.filter(order => order.status === 'READY').length
+  const pending = orders.filter(
+    order => order.status === 'PLACED'
+  ).length
+
+  const preparing = orders.filter(
+    order => order.status === 'PREPARING'
+  ).length
+
+  const ready = orders.filter(
+    order => order.status === 'READY'
+  ).length
 
   return (
     <div className="dashboard">
       <aside className="sidebar">
         <h2>CampusBite</h2>
-        <p className="sidebar-subtitle">Cafe Management</p>
+
+        <p className="sidebar-subtitle">
+          Cafe Management
+        </p>
 
         <div
-          className={`nav-item ${page === 'Dashboard' ? 'active' : ''}`}
+          className={`nav-item ${
+            page === 'Dashboard' ? 'active' : ''
+          }`}
           onClick={() => setPage('Dashboard')}
         >
           Dashboard
         </div>
 
         <div
-          className={`nav-item ${page === 'Orders' ? 'active' : ''}`}
+          className={`nav-item ${
+            page === 'Orders' ? 'active' : ''
+          }`}
           onClick={() => setPage('Orders')}
         >
           Orders
         </div>
 
         <div
-          className={`nav-item ${page === 'Food Availability' ? 'active' : ''}`}
+          className={`nav-item ${
+            page === 'Food Availability' ? 'active' : ''
+          }`}
           onClick={() => setPage('Food Availability')}
         >
           Food Availability
         </div>
 
-        <div className="sidebar-footer">Management Panel</div>
+        <div
+          className={`nav-item ${
+            page === 'AI Recommendations' ? 'active' : ''
+          }`}
+          onClick={() => setPage('AI Recommendations')}
+        >
+          AI Recommendations
+        </div>
+
+        <div className="sidebar-footer">
+          Management Panel
+        </div>
       </aside>
 
       <main className="main-content">
@@ -177,10 +278,22 @@ function App() {
             <p>Manage your cafe pre-orders</p>
           </div>
 
-          <button onClick={page === 'Food Availability' ? loadMenu : loadOrders}>
+          <button
+            onClick={() => {
+              if (page === 'Food Availability') {
+                loadMenu()
+              } else if (page === 'AI Recommendations') {
+                loadAIRecommendations()
+              } else {
+                loadOrders()
+              }
+            }}
+          >
             Refresh
           </button>
         </header>
+
+        {/* DASHBOARD */}
 
         {page === 'Dashboard' && (
           <>
@@ -189,14 +302,17 @@ function App() {
                 <p>New Orders</p>
                 <h2>{pending}</h2>
               </div>
+
               <div className="stat-card">
                 <p>Preparing</p>
                 <h2>{preparing}</h2>
               </div>
+
               <div className="stat-card">
                 <p>Ready for Pickup</p>
                 <h2>{ready}</h2>
               </div>
+
               <div className="stat-card">
                 <p>Total Orders</p>
                 <h2>{orders.length}</h2>
@@ -207,7 +323,10 @@ function App() {
               <h2>Customer Orders</h2>
 
               {loading && <p>Loading orders...</p>}
-              {error && <p className="error">{error}</p>}
+
+              {error && (
+                <p className="error">{error}</p>
+              )}
 
               {!loading && !error && orders.length === 0 && (
                 <p>No orders found.</p>
@@ -232,42 +351,84 @@ function App() {
                       {orders.map(order => (
                         <tr key={order.id}>
                           <td>#{order.id}</td>
+
                           <td>{order.order_number}</td>
+
                           <td>{order.source}</td>
-                          <td>₹{(order.total_amount_paise / 100).toFixed(2)}</td>
+
                           <td>
-                            <span className={`status ${order.status.toLowerCase()}`}>
+                            ₹{(
+                              order.total_amount_paise / 100
+                            ).toFixed(2)}
+                          </td>
+
+                          <td>
+                            <span
+                              className={`status ${order.status.toLowerCase()}`}
+                            >
                               {order.status.replaceAll('_', ' ')}
                             </span>
                           </td>
 
                           <td>
-                            <button onClick={() => viewOrderDetails(order.id)}>
+                            <button
+                              onClick={() =>
+                                viewOrderDetails(order.id)
+                              }
+                            >
                               View Details
                             </button>
                           </td>
 
                           <td>
                             {order.status === 'PLACED' && (
-                              <button onClick={() => updateStatus(order.id, 'ACCEPTED')}>
+                              <button
+                                onClick={() =>
+                                  updateStatus(
+                                    order.id,
+                                    'ACCEPTED'
+                                  )
+                                }
+                              >
                                 Accept
                               </button>
                             )}
 
                             {order.status === 'ACCEPTED' && (
-                              <button onClick={() => updateStatus(order.id, 'PREPARING')}>
+                              <button
+                                onClick={() =>
+                                  updateStatus(
+                                    order.id,
+                                    'PREPARING'
+                                  )
+                                }
+                              >
                                 Start Preparing
                               </button>
                             )}
 
                             {order.status === 'PREPARING' && (
-                              <button onClick={() => updateStatus(order.id, 'READY')}>
+                              <button
+                                onClick={() =>
+                                  updateStatus(
+                                    order.id,
+                                    'READY'
+                                  )
+                                }
+                              >
                                 Mark Ready
                               </button>
                             )}
 
                             {order.status === 'READY' && (
-                              <button onClick={() => updateStatus(order.id, 'COLLECTED')}>
+                              <button
+                                onClick={() =>
+                                  updateStatus(
+                                    order.id,
+                                    'COLLECTED'
+                                  )
+                                }
+                              >
                                 Mark Collected
                               </button>
                             )}
@@ -276,7 +437,10 @@ function App() {
                               <span>Payment Pending</span>
                             )}
 
-                            {['COLLECTED', 'CANCELLED'].includes(order.status) && (
+                            {[
+                              'COLLECTED',
+                              'CANCELLED',
+                            ].includes(order.status) && (
                               <span>Completed</span>
                             )}
                           </td>
@@ -290,21 +454,124 @@ function App() {
           </>
         )}
 
+        {/* ORDERS */}
+
         {page === 'Orders' && (
           <section className="orders-section">
             <h2>All Customer Orders</h2>
-            <p>Use the Dashboard page to view and update order statuses.</p>
-            <button onClick={loadOrders}>Refresh Orders</button>
+
+            <p>
+              Use the Dashboard page to view and update order statuses.
+            </p>
+
+            <button onClick={loadOrders}>
+              Refresh Orders
+            </button>
+
             <p>Total orders: {orders.length}</p>
           </section>
         )}
+
+        {/* AI RECOMMENDATIONS */}
+
+        {page === 'AI Recommendations' && (
+          <section className="orders-section">
+            <h2>Student AI Recommendations</h2>
+
+            <p>
+              View food recommendations generated by Gemini
+              based on student preferences.
+            </p>
+
+            <button
+              onClick={loadAIRecommendations}
+              disabled={aiLoading}
+            >
+              {aiLoading
+                ? 'Loading...'
+                : 'Refresh Recommendations'}
+            </button>
+
+            {aiLoading && (
+              <p>Loading AI recommendations...</p>
+            )}
+
+            {aiError && (
+              <p className="error">{aiError}</p>
+            )}
+
+            {!aiLoading &&
+              !aiError &&
+              aiRecommendations.length === 0 && (
+                <p>No AI recommendations found yet.</p>
+              )}
+
+            {!aiLoading &&
+              aiRecommendations.length > 0 && (
+                <div>
+                  <h3>
+                    Total recommendations: {aiRecommendations.length}
+                  </h3>
+
+                  {aiRecommendations.map(recommendation => (
+                    <div
+                      key={recommendation._id}
+                      className="stat-card"
+                      style={{
+                        marginTop: '15px',
+                        padding: '20px',
+                      }}
+                    >
+                      <h3>
+                        Student: {recommendation.studentName}
+                      </h3>
+
+                      <p>
+                        <strong>Preferences:</strong>{' '}
+                        {recommendation.preferences}
+                      </p>
+
+                      <p>
+                        <strong>AI Explanation:</strong>{' '}
+                        {recommendation.explanation}
+                      </p>
+
+                      <h4>Recommended Foods</h4>
+
+                      <ul>
+                        {recommendation.recommendedFoods.map(
+                          (food, index) => (
+                            <li key={index}>{food}</li>
+                          )
+                        )}
+                      </ul>
+
+                      <p>
+                        <strong>Requested:</strong>{' '}
+                        {new Date(
+                          recommendation.createdAt
+                        ).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+          </section>
+        )}
+
+        {/* FOOD AVAILABILITY */}
 
         {page === 'Food Availability' && (
           <section className="orders-section">
             <h2>Manage Food Availability</h2>
 
-            {error && <p className="error">{error}</p>}
-            {menu.length === 0 && !error && <p>Loading food items...</p>}
+            {error && (
+              <p className="error">{error}</p>
+            )}
+
+            {menu.length === 0 && !error && (
+              <p>Loading food items...</p>
+            )}
 
             <div className="table-wrapper">
               <table>
@@ -323,26 +590,37 @@ function App() {
                   {menu.map(item => (
                     <tr key={item.id}>
                       <td>{item.item_name}</td>
+
                       <td>{item.category}</td>
+
                       <td>{item.food_type}</td>
-                      <td>₹{Number(item.price).toFixed(2)}</td>
+
                       <td>
-                        <span className={`status ${
-                          item.availability_status === 'AVAILABLE'
-                            ? 'ready'
-                            : 'pending_payment'
-                        }`}>
+                        ₹{Number(item.price).toFixed(2)}
+                      </td>
+
+                      <td>
+                        <span
+                          className={`status ${
+                            item.availability_status === 'AVAILABLE'
+                              ? 'ready'
+                              : 'pending_payment'
+                          }`}
+                        >
                           {item.availability_status}
                         </span>
                       </td>
+
                       <td>
                         <button
-                          onClick={() => updateAvailability(
-                            item.id,
-                            item.availability_status === 'AVAILABLE'
-                              ? 'UNAVAILABLE'
-                              : 'AVAILABLE'
-                          )}
+                          onClick={() =>
+                            updateAvailability(
+                              item.id,
+                              item.availability_status === 'AVAILABLE'
+                                ? 'UNAVAILABLE'
+                                : 'AVAILABLE'
+                            )
+                          }
                         >
                           {item.availability_status === 'AVAILABLE'
                             ? 'Mark Unavailable'
@@ -357,74 +635,104 @@ function App() {
           </section>
         )}
 
+        {/* ORDER DETAILS MODAL */}
+
         {selectedOrder && (
-          <div style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: '20px',
-            zIndex: 1000
-          }}>
-            <div style={{
-              background: 'white',
-              padding: '25px',
-              borderRadius: '12px',
-              width: '100%',
-              maxWidth: '600px',
-              maxHeight: '80vh',
-              overflowY: 'auto'
-            }}>
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(0,0,0,0.5)',
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              padding: '20px',
+              zIndex: 1000,
+            }}
+          >
+            <div
+              style={{
+                background: 'white',
+                padding: '25px',
+                borderRadius: '12px',
+                width: '100%',
+                maxWidth: '600px',
+                maxHeight: '80vh',
+                overflowY: 'auto',
+              }}
+            >
               <h2>Order Details</h2>
 
               <p>
-                <strong>Order:</strong> {selectedOrder.order_number}
+                <strong>Order:</strong>{' '}
+                {selectedOrder.order_number}
               </p>
 
               <p>
-                <strong>Status:</strong> {selectedOrder.status}
+                <strong>Status:</strong>{' '}
+                {selectedOrder.status}
               </p>
 
               <p>
                 <strong>Order Placed:</strong>{' '}
-                {new Date(selectedOrder.created_at).toLocaleString('en-IN')}
+                {new Date(
+                  selectedOrder.created_at
+                ).toLocaleString('en-IN')}
               </p>
 
               <p>
                 <strong>Pickup Start:</strong>{' '}
                 {selectedOrder.pickup_start
-                  ? new Date(selectedOrder.pickup_start).toLocaleString('en-IN')
+                  ? new Date(
+                      selectedOrder.pickup_start
+                    ).toLocaleString('en-IN')
                   : 'Not assigned'}
               </p>
 
               <p>
                 <strong>Pickup End:</strong>{' '}
                 {selectedOrder.pickup_end
-                  ? new Date(selectedOrder.pickup_end).toLocaleString('en-IN')
+                  ? new Date(
+                      selectedOrder.pickup_end
+                    ).toLocaleString('en-IN')
                   : 'Not assigned'}
               </p>
 
               <h3>Food Items</h3>
 
               {selectedOrder.items?.map((item, index) => (
-                <div key={index} style={{
-                  padding: '12px 0',
-                  borderBottom: '1px solid #ddd'
-                }}>
+                <div
+                  key={index}
+                  style={{
+                    padding: '12px 0',
+                    borderBottom: '1px solid #ddd',
+                  }}
+                >
                   <strong>{item.item_name}</strong>
+
                   <p>Quantity: {item.quantity}</p>
-                  <p>Price: ₹{(item.unit_price_paise / 100).toFixed(2)}</p>
-                  <p>Preparation time: {item.preparation_time} minutes</p>
+
+                  <p>
+                    Price: ₹{(
+                      item.unit_price_paise / 100
+                    ).toFixed(2)}
+                  </p>
+
+                  <p>
+                    Preparation time: {item.preparation_time} minutes
+                  </p>
                 </div>
               ))}
 
               <h3>
-                Total: ₹{(selectedOrder.total_amount_paise / 100).toFixed(2)}
+                Total: ₹{(
+                  selectedOrder.total_amount_paise / 100
+                ).toFixed(2)}
               </h3>
 
-              <button onClick={() => setSelectedOrder(null)}>
+              <button
+                onClick={() => setSelectedOrder(null)}
+              >
                 Close Details
               </button>
             </div>
@@ -432,7 +740,9 @@ function App() {
         )}
 
         {detailsLoading && (
-          <p style={{ padding: '15px' }}>Loading order details...</p>
+          <p style={{ padding: '15px' }}>
+            Loading order details...
+          </p>
         )}
       </main>
     </div>

@@ -1,22 +1,33 @@
+
 require('dotenv').config();
 
-const Razorpay = require('razorpay');
 const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
-const pool = require('./config/db');
+const Razorpay = require('razorpay');
 
+const pool = require('./config/db');
+const connectMongoDB = require('./config/mongodb');
+
+const aiRoutes = require('./routes/aiRoutes');
+const conversationRoutes = require('./routes/conversationRoutes');
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// RAZORPAY CONFIGURATION
 const razorpay = new Razorpay({
     key_id: process.env.RAZORPAY_KEY_ID,
     key_secret: process.env.RAZORPAY_KEY_SECRET
 });
 
-const app = express();
-const PORT = process.env.PORT || 5000;
-
 // MIDDLEWARE
 app.use(cors());
 app.use(express.json());
+
+// REGISTER ROUTES
+app.use('/api/conversations', conversationRoutes);
+app.use('/api/ai', aiRoutes);
 
 // HOME ROUTE
 app.get('/', (req, res) => {
@@ -45,7 +56,10 @@ app.get('/api/menu', async (req, res) => {
 
     } catch (error) {
         console.error('Menu fetch error:', error.message);
-        res.status(500).json({ error: 'Unable to fetch menu' });
+
+        res.status(500).json({
+            error: 'Unable to fetch menu'
+        });
     }
 });
 
@@ -85,6 +99,7 @@ app.get('/api/menu/:id', async (req, res) => {
 
     } catch (error) {
         console.error('Single menu item error:', error.message);
+
         res.status(500).json({
             error: 'Unable to fetch menu item'
         });
@@ -118,7 +133,8 @@ app.get('/api/orders', async (req, res) => {
                     '[]'
                 ) AS items
             FROM orders o
-            LEFT JOIN order_items oi ON o.id = oi.order_id
+            LEFT JOIN order_items oi
+                ON o.id = oi.order_id
             GROUP BY o.id
             ORDER BY o.created_at DESC
         `);
@@ -127,6 +143,7 @@ app.get('/api/orders', async (req, res) => {
 
     } catch (error) {
         console.error('Orders fetch error:', error.message);
+
         res.status(500).json({
             error: 'Unable to fetch orders'
         });
@@ -137,6 +154,12 @@ app.get('/api/orders', async (req, res) => {
 app.get('/api/orders/:id', async (req, res) => {
     try {
         const id = Number(req.params.id);
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({
+                error: 'Invalid order ID'
+            });
+        }
 
         const result = await pool.query(
             `SELECT
@@ -152,7 +175,8 @@ app.get('/api/orders/:id', async (req, res) => {
                 s.start_at AS pickup_start,
                 s.end_at AS pickup_end
              FROM orders o
-             LEFT JOIN pickup_slots s ON o.slot_id = s.id
+             LEFT JOIN pickup_slots s
+                ON o.slot_id = s.id
              WHERE o.id = $1`,
             [id]
         );
@@ -183,26 +207,29 @@ app.get('/api/orders/:id', async (req, res) => {
 
     } catch (error) {
         console.error('Order details error:', error.message);
+
         res.status(500).json({
             error: 'Unable to fetch order details'
         });
     }
 });
 
-
 // CREATE ORDER WITH PICKUP SLOT CAPACITY CHECK
 app.post('/api/orders', async (req, res) => {
-    const { items, slot_id } = req.body;
+    const { items, slot_id } = req.body || {};
 
-    // CHECK ORDER ITEMS
+    // VALIDATE ORDER ITEMS
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({
             error: 'Please provide at least one order item.'
         });
     }
 
-    // CHECK PICKUP SLOT ID
-    if (!Number.isInteger(Number(slot_id)) || Number(slot_id) <= 0) {
+    // VALIDATE PICKUP SLOT ID
+    if (
+        !Number.isInteger(Number(slot_id)) ||
+        Number(slot_id) <= 0
+    ) {
         return res.status(400).json({
             error: 'Please provide a valid pickup slot ID.'
         });
@@ -211,6 +238,7 @@ app.post('/api/orders', async (req, res) => {
     // VALIDATE EACH FOOD ITEM
     for (const item of items) {
         if (
+            !item ||
             !Number.isInteger(Number(item.id)) ||
             Number(item.id) <= 0 ||
             !Number.isInteger(item.quantity) ||
@@ -222,12 +250,16 @@ app.post('/api/orders', async (req, res) => {
         }
     }
 
-    const client = await pool.connect();
+    let client;
+    let transactionStarted = false;
 
     try {
-        await client.query('BEGIN');
+        client = await pool.connect();
 
-        // LOCK PICKUP SLOT TO PREVENT OVERBOOKING
+        await client.query('BEGIN');
+        transactionStarted = true;
+
+        // LOCK PICKUP SLOT
         const slotResult = await client.query(
             `SELECT *
              FROM pickup_slots
@@ -237,49 +269,64 @@ app.post('/api/orders', async (req, res) => {
         );
 
         if (slotResult.rows.length === 0) {
-            throw new Error('Pickup slot not found.');
+            const error = new Error('Pickup slot not found.');
+            error.statusCode = 404;
+            throw error;
         }
 
         const pickupSlot = slotResult.rows[0];
 
         if (!pickupSlot.is_open) {
-            throw new Error('This pickup slot is closed.');
+            const error = new Error('This pickup slot is closed.');
+            error.statusCode = 400;
+            throw error;
         }
 
         if (new Date(pickupSlot.start_at) <= new Date()) {
-            throw new Error('This pickup slot has already started.');
+            const error = new Error(
+                'This pickup slot has already started.'
+            );
+            error.statusCode = 400;
+            throw error;
         }
 
-        // COUNT CUSTOMER ORDERS, NOT FOOD QUANTITIES
+        // COUNT CUSTOMER ORDERS
         const bookingResult = await client.query(
             `SELECT COUNT(*)::int AS booked_orders
              FROM orders
              WHERE slot_id = $1
-             AND status != 'CANCELLED'`,
+               AND status != 'CANCELLED'`,
             [Number(slot_id)]
         );
 
         const bookedOrders = bookingResult.rows[0].booked_orders;
 
         if (bookedOrders >= pickupSlot.max_orders) {
-            throw new Error('Sorry, this pickup slot is full.');
+            const error = new Error(
+                'Sorry, this pickup slot is full.'
+            );
+            error.statusCode = 409;
+            throw error;
         }
 
-        // GET MENU ITEM IDS
-        const itemIds = [...new Set(items.map(item => Number(item.id)))];
+        // GET UNIQUE MENU ITEM IDS
+        const itemIds = [
+            ...new Set(items.map(item => Number(item.id)))
+        ];
 
-        // FETCH MENU ITEMS FROM DATABASE
-        const menuResult = await client.query(`
-            SELECT
+        // FETCH MENU ITEMS
+        const menuResult = await client.query(
+            `SELECT
                 id,
                 item_name,
                 price_paise,
                 preparation_time,
                 availability_status
-            FROM menu_items
-            WHERE id = ANY($1::int[])
-            FOR SHARE
-        `, [itemIds]);
+             FROM menu_items
+             WHERE id = ANY($1::int[])
+             FOR SHARE`,
+            [itemIds]
+        );
 
         const menuMap = new Map(
             menuResult.rows.map(item => [item.id, item])
@@ -288,24 +335,28 @@ app.post('/api/orders', async (req, res) => {
         let totalAmountPaise = 0;
         const orderItems = [];
 
-        // CHECK FOOD AVAILABILITY AND CALCULATE TOTAL
+        // CHECK FOOD AVAILABILITY
         for (const cartItem of items) {
             const menuItem = menuMap.get(Number(cartItem.id));
 
             if (!menuItem) {
-                throw new Error(
+                const error = new Error(
                     `Menu item ${cartItem.id} was not found.`
                 );
+                error.statusCode = 404;
+                throw error;
             }
 
             if (menuItem.availability_status !== 'AVAILABLE') {
-                throw new Error(
+                const error = new Error(
                     `${menuItem.item_name} is currently unavailable.`
                 );
+                error.statusCode = 409;
+                throw error;
             }
 
             const quantity = cartItem.quantity;
-            const unitPrice = menuItem.price_paise;
+            const unitPrice = Number(menuItem.price_paise);
 
             totalAmountPaise += unitPrice * quantity;
 
@@ -318,14 +369,16 @@ app.post('/api/orders', async (req, res) => {
             });
         }
 
-        // GENERATE UNIQUE ORDER NUMBER
+        // GENERATE ORDER NUMBER
         const orderNumber =
-            'CB-' + Date.now() + '-' +
+            'CB-' +
+            Date.now() +
+            '-' +
             crypto.randomBytes(3).toString('hex').toUpperCase();
 
-        // CREATE ORDER WITH PICKUP SLOT ID
-        const orderResult = await client.query(`
-            INSERT INTO orders (
+        // CREATE ORDER
+        const orderResult = await client.query(
+            `INSERT INTO orders (
                 order_number,
                 slot_id,
                 source,
@@ -333,31 +386,33 @@ app.post('/api/orders', async (req, res) => {
                 total_amount_paise
             )
             VALUES ($1, $2, $3, $4, $5)
-            RETURNING *
-        `, [
-            orderNumber,
-            Number(slot_id),
-            'PREORDER',
-            'PENDING_PAYMENT',
-            totalAmountPaise
-        ]);
+            RETURNING *`,
+            [
+                orderNumber,
+                Number(slot_id),
+                'PREORDER',
+                'PENDING_PAYMENT',
+                totalAmountPaise
+            ]
+        );
 
         const newOrder = orderResult.rows[0];
 
-        // SAVE INITIAL ORDER STATUS
-        await client.query(`
-            INSERT INTO order_events (
+        // SAVE INITIAL ORDER EVENT
+        await client.query(
+            `INSERT INTO order_events (
                 order_id,
                 old_status,
                 new_status
             )
-            VALUES ($1, $2, $3)
-        `, [newOrder.id, null, newOrder.status]);
+            VALUES ($1, $2, $3)`,
+            [newOrder.id, null, newOrder.status]
+        );
 
         // SAVE ORDER ITEMS
         for (const item of orderItems) {
-            await client.query(`
-                INSERT INTO order_items (
+            await client.query(
+                `INSERT INTO order_items (
                     order_id,
                     menu_item_id,
                     item_name_snapshot,
@@ -365,33 +420,36 @@ app.post('/api/orders', async (req, res) => {
                     unit_price_paise,
                     prep_minutes_snapshot
                 )
-                VALUES ($1, $2, $3, $4, $5, $6)
-            `, [
-                newOrder.id,
-                item.menuItemId,
-                item.itemName,
-                item.quantity,
-                item.unitPricePaise,
-                item.preparationTime
-            ]);
+                VALUES ($1, $2, $3, $4, $5, $6)`,
+                [
+                    newOrder.id,
+                    item.menuItemId,
+                    item.itemName,
+                    item.quantity,
+                    item.unitPricePaise,
+                    item.preparationTime
+                ]
+            );
         }
 
         // CREATE PENDING PAYMENT
-        await client.query(`
-            INSERT INTO payments (
+        await client.query(
+            `INSERT INTO payments (
                 order_id,
                 amount_paise,
                 status
             )
-            VALUES ($1, $2, $3)
-        `, [
-            newOrder.id,
-            totalAmountPaise,
-            'PENDING'
-        ]);
+            VALUES ($1, $2, $3)`,
+            [
+                newOrder.id,
+                totalAmountPaise,
+                'PENDING'
+            ]
+        );
 
-        // SAVE ALL CHANGES
+        // COMMIT TRANSACTION
         await client.query('COMMIT');
+        transactionStarted = false;
 
         res.status(201).json({
             message: 'Order created successfully. Payment is pending.',
@@ -408,21 +466,38 @@ app.post('/api/orders', async (req, res) => {
         });
 
     } catch (error) {
-        await client.query('ROLLBACK');
+        if (client && transactionStarted) {
+            try {
+                await client.query('ROLLBACK');
+            } catch (rollbackError) {
+                console.error(
+                    'Order rollback error:',
+                    rollbackError.message
+                );
+            }
+        }
 
         console.error('Order creation error:', error.message);
+        
+        const statusCode = error.statusCode || 500;
 
-        res.status(400).json({
-            error: error.message || 'Unable to create order'
+        res.status(statusCode).json({
+            error: error.statusCode
+                ? error.message
+                : 'Unable to create order due to a server error.'
         });
 
     } finally {
-        client.release();
+        if (client) {
+            client.release();
+        }
     }
-});// UPDATE ORDER STATUS AND SAVE HISTORY
+});
+
+// UPDATE ORDER STATUS AND SAVE HISTORY
 app.patch('/api/orders/:id/status', async (req, res) => {
     const id = Number(req.params.id);
-    const { status } = req.body;
+    const { status } = req.body || {};
 
     if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({
@@ -447,18 +522,26 @@ app.patch('/api/orders/:id/status', async (req, res) => {
         });
     }
 
-    const client = await pool.connect();
+    let client;
+    let transactionStarted = false;
 
     try {
+        client = await pool.connect();
+
         await client.query('BEGIN');
+        transactionStarted = true;
 
         const orderResult = await client.query(
-            'SELECT * FROM orders WHERE id = $1 FOR UPDATE',
+            `SELECT *
+             FROM orders
+             WHERE id = $1
+             FOR UPDATE`,
             [id]
         );
 
         if (orderResult.rows.length === 0) {
             await client.query('ROLLBACK');
+            transactionStarted = false;
 
             return res.status(404).json({
                 error: 'Order not found'
@@ -469,6 +552,7 @@ app.patch('/api/orders/:id/status', async (req, res) => {
 
         if (!allowedTransitions[order.status]?.includes(status)) {
             await client.query('ROLLBACK');
+            transactionStarted = false;
 
             return res.status(400).json({
                 error: `Cannot change status from ${order.status} to ${status}`
@@ -491,6 +575,7 @@ app.patch('/api/orders/:id/status', async (req, res) => {
                 paymentResult.rows[0].status !== 'SUCCESS'
             ) {
                 await client.query('ROLLBACK');
+                transactionStarted = false;
 
                 return res.status(400).json({
                     error: 'Payment must be successful before placing the order.'
@@ -507,16 +592,18 @@ app.patch('/api/orders/:id/status', async (req, res) => {
         );
 
         // SAVE ORDER STATUS HISTORY
-        await client.query(`
-            INSERT INTO order_events (
+        await client.query(
+            `INSERT INTO order_events (
                 order_id,
                 old_status,
                 new_status
             )
-            VALUES ($1, $2, $3)
-        `, [id, order.status, status]);
+            VALUES ($1, $2, $3)`,
+            [id, order.status, status]
+        );
 
         await client.query('COMMIT');
+        transactionStarted = false;
 
         res.json({
             message: 'Order status updated successfully',
@@ -524,16 +611,27 @@ app.patch('/api/orders/:id/status', async (req, res) => {
         });
 
     } catch (error) {
-        await client.query('ROLLBACK');
+        if (client && transactionStarted) {
+            try {
+                await client.query('ROLLBACK');
+            } catch (rollbackError) {
+                console.error(
+                    'Status rollback error:',
+                    rollbackError.message
+                );
+            }
+        }
 
         console.error('Order status update error:', error.message);
 
         res.status(500).json({
-            error: 'Unable to update order status'
+            error: 'Unable to update order status due to a server error.'
         });
 
     } finally {
-        client.release();
+        if (client) {
+            client.release();
+        }
     }
 });
 
@@ -577,7 +675,7 @@ app.get('/api/pickup-slots', async (req, res) => {
 // CREATE A NEW PICKUP SLOT
 app.post('/api/pickup-slots', async (req, res) => {
     try {
-        const { start_at, end_at, max_orders } = req.body;
+        const { start_at, end_at, max_orders } = req.body || {};
 
         if (!start_at || !end_at || max_orders === undefined) {
             return res.status(400).json({
@@ -600,18 +698,23 @@ app.post('/api/pickup-slots', async (req, res) => {
         if (
             Number.isNaN(startDate.getTime()) ||
             Number.isNaN(endDate.getTime()) ||
+            startDate <= new Date() ||
             endDate <= startDate
         ) {
             return res.status(400).json({
-                error: 'Please provide valid dates. End time must be after start time.'
+                error: 'Please provide valid future dates. End time must be after start time.'
             });
         }
 
         const result = await pool.query(
-            `INSERT INTO pickup_slots
-             (start_at, end_at, max_orders, is_open)
-             VALUES ($1, $2, $3, true)
-             RETURNING *`,
+            `INSERT INTO pickup_slots (
+                start_at,
+                end_at,
+                max_orders,
+                is_open
+            )
+            VALUES ($1, $2, $3, true)
+            RETURNING *`,
             [start_at, end_at, Number(max_orders)]
         );
 
@@ -630,12 +733,11 @@ app.post('/api/pickup-slots', async (req, res) => {
     }
 });
 
-
 // UPDATE FOOD ITEM AVAILABILITY
 app.patch('/api/menu/:id/availability', async (req, res) => {
     try {
         const id = Number(req.params.id);
-        const { availability_status } = req.body;
+        const { availability_status } = req.body || {};
 
         if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({
@@ -670,24 +772,31 @@ app.patch('/api/menu/:id/availability', async (req, res) => {
 
     } catch (error) {
         console.error('Availability update error:', error.message);
+
         res.status(500).json({
             error: 'Unable to update food availability'
         });
     }
-});// CREATE RAZORPAY PAYMENT ORDER
+});
+
+// CREATE RAZORPAY PAYMENT ORDER
 app.post('/api/payments/create-order', async (req, res) => {
     try {
-        const { order_id } = req.body;
+        const { order_id } = req.body || {};
 
-        if (!order_id || !Number.isInteger(Number(order_id))) {
+        if (
+            !Number.isInteger(Number(order_id)) ||
+            Number(order_id) <= 0
+        ) {
             return res.status(400).json({
                 error: 'Valid order ID is required'
             });
         }
 
-        // Find the CampusBite order
         const orderResult = await pool.query(
-            `SELECT * FROM orders WHERE id = $1`,
+            `SELECT *
+             FROM orders
+             WHERE id = $1`,
             [Number(order_id)]
         );
 
@@ -705,19 +814,50 @@ app.post('/api/payments/create-order', async (req, res) => {
             });
         }
 
-        // Create Razorpay payment order
+        // CHECK PAYMENT RECORD BEFORE CREATING RAZORPAY ORDER
+        const paymentCheck = await pool.query(
+            `SELECT id, amount_paise, status
+             FROM payments
+             WHERE order_id = $1
+             ORDER BY id DESC
+             LIMIT 1`,
+            [order.id]
+        );
+
+        if (paymentCheck.rows.length === 0) {
+            return res.status(404).json({
+                error: 'Payment record not found for this order'
+            });
+        }
+
+        const payment = paymentCheck.rows[0];
+
+        if (
+            Number(payment.amount_paise) !==
+            Number(order.total_amount_paise)
+        ) {
+            return res.status(400).json({
+                error: 'Payment amount does not match the order amount'
+            });
+        }
+
+        if (payment.status === 'SUCCESS') {
+            return res.status(400).json({
+                error: 'This order has already been paid'
+            });
+        }
+
         const razorpayOrder = await razorpay.orders.create({
-            amount: order.total_amount_paise,
+            amount: Number(order.total_amount_paise),
             currency: 'INR',
             receipt: order.order_number
         });
 
-        // Save Razorpay order ID in database
         await pool.query(
             `UPDATE payments
              SET provider_order_id = $1
-             WHERE order_id = $2`,
-            [razorpayOrder.id, order.id]
+             WHERE id = $2`,
+            [razorpayOrder.id, payment.id]
         );
 
         res.json({
@@ -730,10 +870,8 @@ app.post('/api/payments/create-order', async (req, res) => {
         });
 
     } catch (error) {
-        console.error('RAZORPAY ERROR MESSAGE:', error?.message);
-        console.error('RAZORPAY ERROR OBJECT:', error?.error);
-        console.error('RAZORPAY RESPONSE:', error?.response?.data);
-        console.error('RAZORPAY FULL ERROR:', error);
+        console.error('Razorpay error:', error.message);
+        console.error('Razorpay response:', error.response?.data);
 
         res.status(500).json({
             error: 'Unable to create payment order'
@@ -749,63 +887,137 @@ app.post('/api/payments/verify', async (req, res) => {
             razorpay_order_id,
             razorpay_payment_id,
             razorpay_signature
-        } = req.body;
+        } = req.body || {};
 
-        // CHECK REQUIRED DETAILS
+        const campusbiteOrderId = Number(campusbite_order_id);
+
         if (
-            !campusbite_order_id ||
+            !Number.isInteger(campusbiteOrderId) ||
+            campusbiteOrderId <= 0 ||
+            typeof razorpay_order_id !== 'string' ||
+            typeof razorpay_payment_id !== 'string' ||
+            typeof razorpay_signature !== 'string' ||
             !razorpay_order_id ||
             !razorpay_payment_id ||
             !razorpay_signature
         ) {
             return res.status(400).json({
-                error: 'Payment details are incomplete'
+                error: 'Payment details are incomplete or invalid'
             });
         }
 
-        // GENERATE EXPECTED PAYMENT SIGNATURE
+        // VERIFY RAZORPAY SIGNATURE
         const expectedSignature = crypto
             .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
             .update(razorpay_order_id + '|' + razorpay_payment_id)
             .digest('hex');
 
-        // VERIFY SIGNATURE SAFELY
         const expectedBuffer = Buffer.from(expectedSignature);
         const receivedBuffer = Buffer.from(razorpay_signature);
 
         if (
             expectedBuffer.length !== receivedBuffer.length ||
-            !crypto.timingSafeEqual(expectedBuffer, receivedBuffer)
+            !crypto.timingSafeEqual(
+                expectedBuffer,
+                receivedBuffer
+            )
         ) {
             return res.status(400).json({
                 error: 'Invalid payment signature'
             });
         }
 
-        // UPDATE PAYMENT STATUS IN DATABASE
-        const result = await pool.query(
-            `UPDATE payments
-             SET provider_payment_id = $1,
-                 status = 'SUCCESS'
-             WHERE order_id = $2
-               AND provider_order_id = $3
-             RETURNING id, order_id, status`,
+        // FIND THE MATCHING CAMPUSBITE PAYMENT
+        const paymentResult = await pool.query(
+            `SELECT
+                p.id,
+                p.order_id,
+                p.provider_order_id,
+                p.amount_paise,
+                p.status,
+                o.total_amount_paise
+             FROM payments p
+             INNER JOIN orders o
+                ON p.order_id = o.id
+             WHERE p.order_id = $1
+               AND p.provider_order_id = $2
+             ORDER BY p.id DESC
+             LIMIT 1`,
             [
-                razorpay_payment_id,
-                Number(campusbite_order_id),
+                campusbiteOrderId,
                 razorpay_order_id
             ]
         );
 
-        if (result.rows.length === 0) {
+        if (paymentResult.rows.length === 0) {
             return res.status(404).json({
                 error: 'Matching payment record not found'
             });
         }
 
+        const payment = paymentResult.rows[0];
+
+        // CHECK PAYMENT AMOUNT AGAINST CAMPUSBITE ORDER
+        if (
+            Number(payment.amount_paise) !==
+            Number(payment.total_amount_paise)
+        ) {
+            return res.status(400).json({
+                error: 'Payment amount does not match the order'
+            });
+        }
+
+        // VERIFY PAYMENT DIRECTLY WITH RAZORPAY
+        const razorpayPayment = await razorpay.payments.fetch(
+            razorpay_payment_id
+        );
+
+        if (
+            razorpayPayment.order_id !== razorpay_order_id ||
+            Number(razorpayPayment.amount) !==
+                Number(payment.amount_paise) ||
+            razorpayPayment.currency !== 'INR' ||
+            razorpayPayment.status !== 'captured'
+        ) {
+            return res.status(400).json({
+                error: 'Razorpay payment is not captured or payment details do not match'
+            });
+        }
+
+        // PREVENT REPLACING AN ALREADY SUCCESSFUL PAYMENT
+        if (
+            payment.status === 'SUCCESS' &&
+            razorpay_payment_id !== payment.provider_payment_id
+        ) {
+            return res.status(409).json({
+                error: 'This order already has a successful payment'
+            });
+        }
+
+        // SAVE VERIFIED PAYMENT
+        const updateResult = await pool.query(
+            `UPDATE payments
+             SET provider_payment_id = $1,
+                 status = 'SUCCESS'
+             WHERE id = $2
+               AND provider_order_id = $3
+             RETURNING id, order_id, status`,
+            [
+                razorpay_payment_id,
+                payment.id,
+                razorpay_order_id
+            ]
+        );
+
+        if (updateResult.rows.length === 0) {
+            return res.status(404).json({
+                error: 'Unable to update matching payment record'
+            });
+        }
+
         res.json({
             message: 'Payment verified successfully',
-            payment: result.rows[0]
+            payment: updateResult.rows[0]
         });
 
     } catch (error) {
@@ -817,10 +1029,40 @@ app.post('/api/payments/verify', async (req, res) => {
     }
 });
 
-
-// START SERVER - MUST BE LAST
-app.listen(PORT, () => {
-    console.log(
-        `CampusBite server running at http://localhost:${PORT}`
-    );
+// 404 - ROUTE NOT FOUND MIDDLEWARE
+app.use((req, res) => {
+    res.status(404).json({
+        error: `Route not found: ${req.method} ${req.originalUrl}`
+    });
 });
+
+// CENTRALIZED ERROR-HANDLING MIDDLEWARE
+app.use((error, req, res, next) => {
+    console.error('Server error:', error.message);
+
+    if (res.headersSent) {
+        return next(error);
+    }
+
+    const statusCode = error.statusCode || error.status || 500;
+
+    res.status(statusCode).json({
+        error: statusCode >= 500
+            ? 'Internal server error'
+            : error.message
+    });
+});
+
+// START SERVER
+connectMongoDB()
+    .then(() => {
+        app.listen(PORT, () => {
+            console.log(
+                `CampusBite server running at http://localhost:${PORT}`
+            );
+        });
+    })
+    .catch(error => {
+        console.error('Server startup failed:', error.message);
+        process.exit(1);
+    });

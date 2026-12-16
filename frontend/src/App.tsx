@@ -1,5 +1,6 @@
-
 import { useEffect, useState } from 'react';
+import { Link, Route, Routes } from 'react-router-dom';
+import AIRecommendations from './pages/AIRecommendations';
 import './App.css';
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -87,6 +88,11 @@ interface ConfirmedOrder {
   pickupTime: string;
 }
 
+interface AIRecommendation {
+  item_name: string;
+  reason: string;
+}
+
 const CATEGORIES = [
   { name: 'PIZZAS', hasSubsections: true },
   { name: 'PASTAS', hasSubsections: true },
@@ -156,7 +162,8 @@ function MenuGrid({
   );
 }
 
-function App() {
+// EXISTING CAMPUSBITE HOME PAGE
+function HomePage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -171,8 +178,71 @@ function App() {
 
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
+
   const [confirmedOrder, setConfirmedOrder] =
     useState<ConfirmedOrder | null>(null);
+
+  // AI FOOD RECOMMENDATION STATE
+  const [aiStudentName, setAiStudentName] = useState('');
+  const [aiPreferences, setAiPreferences] = useState('');
+  const [aiRecommendations, setAiRecommendations] =
+    useState<AIRecommendation[]>([]);
+  const [aiExplanation, setAiExplanation] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+  
+
+
+  
+  // GET AI FOOD RECOMMENDATIONS
+  async function handleGetAIRecommendations(
+    event: React.FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+
+    setAiError('');
+    setAiRecommendations([]);
+    setAiExplanation('');
+
+    if (!aiStudentName.trim() || !aiPreferences.trim()) {
+      setAiError('Please enter your name and food preferences.');
+      return;
+    }
+
+    setAiLoading(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/ai/recommend`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          studentName: aiStudentName.trim(),
+          preferences: aiPreferences.trim(),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || 'Could not generate recommendations.'
+        );
+      }
+
+      setAiRecommendations(data.recommendations || []);
+      setAiExplanation(data.explanation || '');
+    } catch (error) {
+      setAiError(
+        error instanceof Error
+          ? error.message
+          : 'Something went wrong. Please try again.'
+      );
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   // LOAD MENU AND PICKUP SLOTS
   useEffect(() => {
@@ -263,7 +333,7 @@ function App() {
   );
 
   // PLACE ORDER AND OPEN RAZORPAY
-  async function handlePlaceOrder(event: React.FormEvent) {
+  async function handlePlaceOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setOrderError('');
 
@@ -480,8 +550,81 @@ function App() {
       <header className="cafe-header">
         <h1>CampusBite</h1>
         <p>Fresh campus cafe food — browse by category and pre-order!</p>
+
+        <nav>
+          <Link to="/">Home</Link>
+          {' | '}
+          <Link to="/ai-recommendations">AI Recommendations</Link>
+        </nav>
       </header>
 
+      {/* AI FOOD RECOMMENDATION SECTION */}
+      <section className="cart-box">
+        <h2>🤖 AI Food Recommendations</h2>
+        <p>
+          Tell us what food you like, and our AI assistant will recommend
+          suitable dishes from the available cafe menu.
+        </p>
+
+        <form
+          className="order-form"
+          onSubmit={handleGetAIRecommendations}
+        >
+          <input
+            type="text"
+            className="order-input"
+            placeholder="Enter your name"
+            value={aiStudentName}
+            onChange={(e) => setAiStudentName(e.target.value)}
+            required
+          />
+
+          <textarea
+            className="order-input"
+            placeholder="Example: I want vegetarian food, something spicy, and suitable for lunch."
+            value={aiPreferences}
+            onChange={(e) => setAiPreferences(e.target.value)}
+            rows={4}
+            required
+          />
+
+          <button
+            type="submit"
+            className="order-btn"
+            disabled={aiLoading}
+          >
+            {aiLoading
+              ? 'Getting Recommendations...'
+              : 'Get AI Recommendations'}
+          </button>
+        </form>
+
+        {aiError && (
+          <p className="order-error">{aiError}</p>
+        )}
+
+        {aiExplanation && (
+          <div className="order-success">
+            <h3>AI Recommendation Results</h3>
+            <p>{aiExplanation}</p>
+
+            {aiRecommendations.length > 0 ? (
+              <ul>
+                {aiRecommendations.map((item, index) => (
+                  <li key={`${item.item_name}-${index}`}>
+                    <strong>{item.item_name}</strong>
+                    <p>{item.reason}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No suitable food recommendations were found.</p>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* SHOPPING CART */}
       <section className="cart-box">
         <h2>Your Cart ({totalItems} items)</h2>
 
@@ -602,6 +745,7 @@ function App() {
         )}
       </section>
 
+      {/* FOOD CATEGORY NAVIGATION */}
       <nav className="category-nav">
         {CATEGORIES.map((cat) => (
           <a
@@ -667,5 +811,17 @@ function App() {
   );
 }
 
-export default App;
+// REACT ROUTER
+function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route
+        path="/ai-recommendations"
+        element={<AIRecommendations />}
+      />
+    </Routes>
+  );
+}
 
+export default App;
