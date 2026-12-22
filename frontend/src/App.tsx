@@ -1,6 +1,8 @@
+
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 import AIRecommendations from './pages/AIRecommendations';
+import StudentLogin from './pages/StudentLogin';
 import './App.css';
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -54,6 +56,7 @@ function loadRazorpay(): Promise<boolean> {
   });
 }
 
+// MENU ITEM INTERFACE
 interface MenuItem {
   id: number;
   category: string;
@@ -66,10 +69,12 @@ interface MenuItem {
   availability_status: string;
 }
 
+// CART ITEM INTERFACE
 interface CartItem extends MenuItem {
   quantity: number;
 }
 
+// PICKUP SLOT INTERFACE
 interface PickupSlot {
   id: number;
   start_at: string;
@@ -79,6 +84,7 @@ interface PickupSlot {
   remaining_orders: number;
 }
 
+// CONFIRMED ORDER INTERFACE
 interface ConfirmedOrder {
   id: number;
   order_number?: string;
@@ -88,11 +94,13 @@ interface ConfirmedOrder {
   pickupTime: string;
 }
 
+// AI RECOMMENDATION INTERFACE
 interface AIRecommendation {
   item_name: string;
   reason: string;
 }
 
+// FOOD CATEGORIES
 const CATEGORIES = [
   { name: 'PIZZAS', hasSubsections: true },
   { name: 'PASTAS', hasSubsections: true },
@@ -104,6 +112,7 @@ const CATEGORIES = [
   { name: 'DESSERTS', hasSubsections: false },
 ];
 
+// FORMAT PICKUP SLOT TIME
 function formatSlotTime(dateString: string) {
   return new Date(dateString).toLocaleString('en-IN', {
     day: 'numeric',
@@ -113,6 +122,7 @@ function formatSlotTime(dateString: string) {
   });
 }
 
+// MENU GRID COMPONENT
 function MenuGrid({
   items,
   onAddToCart,
@@ -123,24 +133,39 @@ function MenuGrid({
   return (
     <div className="menu-grid">
       {items.map((item) => {
-        const isAvailable = item.availability_status === 'AVAILABLE';
+        const isAvailable =
+          item.availability_status === 'AVAILABLE';
 
         return (
           <div key={item.id} className="menu-card">
             <div>
               <div className="card-top">
-                <h4 className="item-name">{item.item_name}</h4>
-                <span title={item.food_type === 'VEG' ? 'Veg' : 'Non-Veg'}>
+                <h4 className="item-name">
+                  {item.item_name}
+                </h4>
+
+                <span
+                  title={
+                    item.food_type === 'VEG'
+                      ? 'Veg'
+                      : 'Non-Veg'
+                  }
+                >
                   {item.food_type === 'VEG' ? '🟢' : '🔴'}
                 </span>
               </div>
 
-              <p className="item-desc">{item.description}</p>
+              <p className="item-desc">
+                {item.description}
+              </p>
             </div>
 
             <div>
               <div className="card-footer">
-                <span className="item-price">₹{item.price}</span>
+                <span className="item-price">
+                  ₹{item.price}
+                </span>
+
                 <span className="prep-time">
                   {item.preparation_time} min
                 </span>
@@ -162,7 +187,7 @@ function MenuGrid({
   );
 }
 
-// EXISTING CAMPUSBITE HOME PAGE
+// CAMPUSBITE HOME PAGE
 function HomePage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -185,15 +210,14 @@ function HomePage() {
   // AI FOOD RECOMMENDATION STATE
   const [aiStudentName, setAiStudentName] = useState('');
   const [aiPreferences, setAiPreferences] = useState('');
+
   const [aiRecommendations, setAiRecommendations] =
     useState<AIRecommendation[]>([]);
+
   const [aiExplanation, setAiExplanation] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
-  
 
-
-  
   // GET AI FOOD RECOMMENDATIONS
   async function handleGetAIRecommendations(
     event: React.FormEvent<HTMLFormElement>
@@ -205,29 +229,35 @@ function HomePage() {
     setAiExplanation('');
 
     if (!aiStudentName.trim() || !aiPreferences.trim()) {
-      setAiError('Please enter your name and food preferences.');
+      setAiError(
+        'Please enter your name and food preferences.'
+      );
       return;
     }
 
     setAiLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/api/ai/recommend`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          studentName: aiStudentName.trim(),
-          preferences: aiPreferences.trim(),
-        }),
-      });
+      const response = await fetch(
+        `${API_URL}/api/ai/recommend`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            studentName: aiStudentName.trim(),
+            preferences: aiPreferences.trim(),
+          }),
+        }
+      );
 
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(
-          data.error || 'Could not generate recommendations.'
+          data.error ||
+            'Could not generate recommendations.'
         );
       }
 
@@ -248,16 +278,21 @@ function HomePage() {
   useEffect(() => {
     async function loadMenu() {
       try {
-        const response = await fetch(`${API_URL}/api/menu`);
+        const response = await fetch(
+          `${API_URL}/api/menu`
+        );
 
         if (!response.ok) {
           throw new Error('Could not load menu');
         }
 
         const data: MenuItem[] = await response.json();
+
         setMenuItems(data);
       } catch {
-        setError('Could not load menu. Check whether the backend is running.');
+        setError(
+          'Could not load menu. Check whether the backend is running.'
+        );
       } finally {
         setLoading(false);
       }
@@ -265,22 +300,30 @@ function HomePage() {
 
     async function loadPickupSlots() {
       try {
-        const response = await fetch(`${API_URL}/api/pickup-slots`);
+        const response = await fetch(
+          `${API_URL}/api/pickup-slots`
+        );
 
         if (!response.ok) {
           throw new Error('Could not load pickup slots');
         }
 
         const data = await response.json();
-        const availableSlots: PickupSlot[] = data.slots || [];
+
+        const availableSlots: PickupSlot[] =
+          data.slots || [];
 
         setPickupSlots(availableSlots);
 
         if (availableSlots.length > 0) {
-          setPickupSlotId(String(availableSlots[0].id));
+          setPickupSlotId(
+            String(availableSlots[0].id)
+          );
         }
       } catch {
-        setSlotsError('Could not load pickup slots. Please refresh the page.');
+        setSlotsError(
+          'Could not load pickup slots. Please refresh the page.'
+        );
       } finally {
         setSlotsLoading(false);
       }
@@ -300,12 +343,21 @@ function HomePage() {
       if (existingItem) {
         return prevCart.map((cartItem) =>
           cartItem.id === item.id
-            ? { ...cartItem, quantity: cartItem.quantity + 1 }
+            ? {
+                ...cartItem,
+                quantity: cartItem.quantity + 1,
+              }
             : cartItem
         );
       }
 
-      return [...prevCart, { ...item, quantity: 1 }];
+      return [
+        ...prevCart,
+        {
+          ...item,
+          quantity: 1,
+        },
+      ];
     });
   }
 
@@ -315,26 +367,37 @@ function HomePage() {
       prevCart
         .map((cartItem) =>
           cartItem.id === id
-            ? { ...cartItem, quantity: cartItem.quantity + change }
+            ? {
+                ...cartItem,
+                quantity: cartItem.quantity + change,
+              }
             : cartItem
         )
-        .filter((cartItem) => cartItem.quantity > 0)
+        .filter(
+          (cartItem) => cartItem.quantity > 0
+        )
     );
   }
 
+  // CALCULATE TOTAL ITEMS
   const totalItems = cart.reduce(
     (sum, item) => sum + item.quantity,
     0
   );
 
+  // CALCULATE TOTAL PRICE
   const totalPrice = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity,
+    (sum, item) =>
+      sum + item.price * item.quantity,
     0
   );
 
   // PLACE ORDER AND OPEN RAZORPAY
-  async function handlePlaceOrder(event: React.FormEvent<HTMLFormElement>) {
+  async function handlePlaceOrder(
+    event: React.FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
+
     setOrderError('');
 
     if (!studentName.trim()) {
@@ -355,30 +418,52 @@ function HomePage() {
     setSubmitting(true);
 
     try {
-      // STEP 1: CREATE CAMPUSBITE ORDER
-      const orderResponse = await fetch(`${API_URL}/api/orders`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          slot_id: Number(pickupSlotId),
-          items: cart.map((item) => ({
-            id: item.id,
-            quantity: item.quantity,
-          })),
-        }),
-      });
+      // STEP 1: GET STUDENT AUTHENTICATION TOKEN
+
+      const token = localStorage.getItem(
+        'campusbite_token'
+      );
+
+      if (!token) {
+        throw new Error(
+          'Please login again. Authentication token not found.'
+        );
+      }
+
+      // STEP 2: CREATE CAMPUSBITE ORDER
+
+      const orderResponse = await fetch(
+        `${API_URL}/api/orders`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            slot_id: Number(pickupSlotId),
+            items: cart.map((item) => ({
+              id: item.id,
+              quantity: item.quantity,
+            })),
+          }),
+        }
+      );
 
       const orderData = await orderResponse.json();
 
       if (!orderResponse.ok) {
-        throw new Error(orderData.error || 'Could not place order.');
+        throw new Error(
+          orderData.error ||
+            orderData.message ||
+            'Could not place order.'
+        );
       }
 
       const order = orderData.order || orderData;
 
-      // STEP 2: CREATE RAZORPAY PAYMENT ORDER
+      // STEP 3: CREATE RAZORPAY PAYMENT ORDER
+
       const paymentResponse = await fetch(
         `${API_URL}/api/payments/create-order`,
         {
@@ -396,24 +481,31 @@ function HomePage() {
 
       if (!paymentResponse.ok) {
         throw new Error(
-          paymentData.error || 'Could not create payment.'
+          paymentData.error ||
+            paymentData.message ||
+            'Could not create payment.'
         );
       }
 
-      // STEP 3: LOAD RAZORPAY CHECKOUT
+      // STEP 4: LOAD RAZORPAY CHECKOUT
+
       const loaded = await loadRazorpay();
 
       if (!loaded) {
-        throw new Error('Could not load Razorpay Checkout.');
+        throw new Error(
+          'Could not load Razorpay Checkout.'
+        );
       }
 
       const selectedSlot = pickupSlots.find(
-        (slot) => slot.id === Number(pickupSlotId)
+        (slot) =>
+          slot.id === Number(pickupSlotId)
       );
 
       const currentStudentName = studentName.trim();
 
-      // STEP 4: OPEN RAZORPAY CHECKOUT
+      // STEP 5: OPEN RAZORPAY CHECKOUT
+
       const options: RazorpayOptions = {
         key: paymentData.key_id,
         amount: paymentData.amount,
@@ -422,8 +514,10 @@ function HomePage() {
         description: 'Campus Cafe Pre-Order',
         order_id: paymentData.razorpay_order_id,
 
-        // STEP 5: VERIFY PAYMENT
-        handler: async (payment: RazorpayResponse) => {
+        // STEP 6: VERIFY PAYMENT
+        handler: async (
+          payment: RazorpayResponse
+        ) => {
           try {
             const verifyResponse = await fetch(
               `${API_URL}/api/payments/verify`,
@@ -434,22 +528,29 @@ function HomePage() {
                 },
                 body: JSON.stringify({
                   campusbite_order_id: order.id,
-                  razorpay_order_id: payment.razorpay_order_id,
-                  razorpay_payment_id: payment.razorpay_payment_id,
-                  razorpay_signature: payment.razorpay_signature,
+                  razorpay_order_id:
+                    payment.razorpay_order_id,
+                  razorpay_payment_id:
+                    payment.razorpay_payment_id,
+                  razorpay_signature:
+                    payment.razorpay_signature,
                 }),
               }
             );
 
-            const verifyData = await verifyResponse.json();
+            const verifyData =
+              await verifyResponse.json();
 
             if (!verifyResponse.ok) {
               throw new Error(
-                verifyData.error || 'Payment verification failed.'
+                verifyData.error ||
+                  verifyData.message ||
+                  'Payment verification failed.'
               );
             }
 
-            // STEP 6: CHANGE ORDER STATUS TO PLACED
+            // STEP 7: CHANGE ORDER STATUS TO PLACED
+
             const statusResponse = await fetch(
               `${API_URL}/api/orders/${order.id}/status`,
               {
@@ -463,43 +564,57 @@ function HomePage() {
               }
             );
 
-            const statusData = await statusResponse.json();
+            const statusData =
+              await statusResponse.json();
 
             if (!statusResponse.ok) {
               throw new Error(
-                statusData.error || 'Could not confirm the order.'
+                statusData.error ||
+                  statusData.message ||
+                  'Could not confirm the order.'
               );
             }
 
-            // STEP 7: SHOW SUCCESSFUL ORDER
+            // STEP 8: SHOW SUCCESSFUL ORDER
+
             setConfirmedOrder({
               id: order.id,
               order_number: order.order_number,
               status: 'PLACED',
-              total_amount_paise: order.total_amount_paise,
+              total_amount_paise:
+                order.total_amount_paise,
               studentName: currentStudentName,
               pickupTime: selectedSlot
-                ? `${formatSlotTime(selectedSlot.start_at)} - ${formatSlotTime(selectedSlot.end_at)}`
+                ? `${formatSlotTime(
+                    selectedSlot.start_at
+                  )} - ${formatSlotTime(
+                    selectedSlot.end_at
+                  )}`
                 : 'Selected slot',
             });
 
             setCart([]);
             setStudentName('');
 
-            // REFRESH PICKUP SLOT CAPACITY
+            // STEP 9: REFRESH PICKUP SLOT CAPACITY
+
             const slotsResponse = await fetch(
               `${API_URL}/api/pickup-slots`
             );
 
             if (slotsResponse.ok) {
-              const slotsData = await slotsResponse.json();
-              const updatedSlots: PickupSlot[] = slotsData.slots || [];
+              const slotsData =
+                await slotsResponse.json();
+
+              const updatedSlots: PickupSlot[] =
+                slotsData.slots || [];
 
               setPickupSlots(updatedSlots);
 
               if (
                 !updatedSlots.some(
-                  (slot) => slot.id === Number(pickupSlotId)
+                  (slot) =>
+                    slot.id === Number(pickupSlotId)
                 )
               ) {
                 setPickupSlotId(
@@ -532,8 +647,8 @@ function HomePage() {
       };
 
       const razorpay = new window.Razorpay(options);
-      razorpay.open();
 
+      razorpay.open();
     } catch (error) {
       setOrderError(
         error instanceof Error
@@ -545,25 +660,36 @@ function HomePage() {
     }
   }
 
+  // HOME PAGE UI
   return (
     <div className="page-container">
       <header className="cafe-header">
         <h1>CampusBite</h1>
-        <p>Fresh campus cafe food — browse by category and pre-order!</p>
+
+        <p>
+          Fresh campus cafe food — browse by category and pre-order!
+        </p>
 
         <nav>
           <Link to="/">Home</Link>
           {' | '}
-          <Link to="/ai-recommendations">AI Recommendations</Link>
+          <Link to="/ai-recommendations">
+            AI Recommendations
+          </Link>
+          {' | '}
+          <Link to="/login">Student Login</Link>
         </nav>
       </header>
 
       {/* AI FOOD RECOMMENDATION SECTION */}
+
       <section className="cart-box">
         <h2>🤖 AI Food Recommendations</h2>
+
         <p>
-          Tell us what food you like, and our AI assistant will recommend
-          suitable dishes from the available cafe menu.
+          Tell us what food you like, and our AI assistant
+          will recommend suitable dishes from the available
+          cafe menu.
         </p>
 
         <form
@@ -575,7 +701,9 @@ function HomePage() {
             className="order-input"
             placeholder="Enter your name"
             value={aiStudentName}
-            onChange={(e) => setAiStudentName(e.target.value)}
+            onChange={(e) =>
+              setAiStudentName(e.target.value)
+            }
             required
           />
 
@@ -583,7 +711,9 @@ function HomePage() {
             className="order-input"
             placeholder="Example: I want vegetarian food, something spicy, and suitable for lunch."
             value={aiPreferences}
-            onChange={(e) => setAiPreferences(e.target.value)}
+            onChange={(e) =>
+              setAiPreferences(e.target.value)
+            }
             rows={4}
             required
           />
@@ -600,51 +730,75 @@ function HomePage() {
         </form>
 
         {aiError && (
-          <p className="order-error">{aiError}</p>
+          <p className="order-error">
+            {aiError}
+          </p>
         )}
 
         {aiExplanation && (
           <div className="order-success">
             <h3>AI Recommendation Results</h3>
+
             <p>{aiExplanation}</p>
 
             {aiRecommendations.length > 0 ? (
               <ul>
-                {aiRecommendations.map((item, index) => (
-                  <li key={`${item.item_name}-${index}`}>
-                    <strong>{item.item_name}</strong>
-                    <p>{item.reason}</p>
-                  </li>
-                ))}
+                {aiRecommendations.map(
+                  (item, index) => (
+                    <li
+                      key={`${item.item_name}-${index}`}
+                    >
+                      <strong>
+                        {item.item_name}
+                      </strong>
+
+                      <p>{item.reason}</p>
+                    </li>
+                  )
+                )}
               </ul>
             ) : (
-              <p>No suitable food recommendations were found.</p>
+              <p>
+                No suitable food recommendations were found.
+              </p>
             )}
           </div>
         )}
       </section>
 
       {/* SHOPPING CART */}
+
       <section className="cart-box">
         <h2>Your Cart ({totalItems} items)</h2>
 
         {cart.length === 0 ? (
-          <p>Your cart is empty. Click "Add to Cart" on any dish below!</p>
+          <p>
+            Your cart is empty. Click "Add to Cart" on any
+            dish below!
+          </p>
         ) : (
           <>
             <ul className="cart-list">
               {cart.map((item) => (
-                <li key={item.id} className="cart-row">
+                <li
+                  key={item.id}
+                  className="cart-row"
+                >
                   <span>
-                    {item.food_type === 'VEG' ? '🟢' : '🔴'}{' '}
-                    {item.item_name} — ₹{item.price * item.quantity}
+                    {item.food_type === 'VEG'
+                      ? '🟢'
+                      : '🔴'}{' '}
+                    {item.item_name} — ₹
+                    {item.price * item.quantity}
                   </span>
 
                   <div className="qty-controls">
                     <button
                       type="button"
                       className="qty-btn"
-                      onClick={() => updateQuantity(item.id, -1)}
+                      onClick={() =>
+                        updateQuantity(item.id, -1)
+                      }
                     >
                       -
                     </button>
@@ -654,7 +808,9 @@ function HomePage() {
                     <button
                       type="button"
                       className="qty-btn"
-                      onClick={() => updateQuantity(item.id, 1)}
+                      onClick={() =>
+                        updateQuantity(item.id, 1)
+                      }
                     >
                       +
                     </button>
@@ -667,13 +823,18 @@ function HomePage() {
               Total: ₹{totalPrice}
             </div>
 
-            <form className="order-form" onSubmit={handlePlaceOrder}>
+            <form
+              className="order-form"
+              onSubmit={handlePlaceOrder}
+            >
               <input
                 type="text"
                 className="order-input"
                 placeholder="Your Name"
                 value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
+                onChange={(e) =>
+                  setStudentName(e.target.value)
+                }
                 required
               />
 
@@ -684,19 +845,28 @@ function HomePage() {
               {slotsLoading ? (
                 <p>Loading pickup slots...</p>
               ) : slotsError ? (
-                <p className="order-error">{slotsError}</p>
+                <p className="order-error">
+                  {slotsError}
+                </p>
               ) : pickupSlots.length === 0 ? (
-                <p>No pickup slots are currently available.</p>
+                <p>
+                  No pickup slots are currently available.
+                </p>
               ) : (
                 <select
                   id="pickup-slot"
                   className="order-input"
                   value={pickupSlotId}
-                  onChange={(e) => setPickupSlotId(e.target.value)}
+                  onChange={(e) =>
+                    setPickupSlotId(e.target.value)
+                  }
                   required
                 >
                   {pickupSlots.map((slot) => (
-                    <option key={slot.id} value={slot.id}>
+                    <option
+                      key={slot.id}
+                      value={slot.id}
+                    >
                       {formatSlotTime(slot.start_at)} -{' '}
                       {formatSlotTime(slot.end_at)} |{' '}
                       {slot.remaining_orders} spaces left
@@ -715,37 +885,64 @@ function HomePage() {
                   !pickupSlotId
                 }
               >
-                {submitting ? 'Processing...' : 'Place Pre-Order & Pay'}
+                {submitting
+                  ? 'Processing...'
+                  : 'Place Pre-Order & Pay'}
               </button>
             </form>
 
             {orderError && (
-              <p className="order-error">{orderError}</p>
+              <p className="order-error">
+                {orderError}
+              </p>
             )}
           </>
         )}
 
+        {/* ORDER CONFIRMATION */}
+
         {confirmedOrder && (
           <div className="order-success">
             <h3>Order Confirmed Successfully!</h3>
+
             <p>
-              Order ID: {confirmedOrder.order_number || confirmedOrder.id}
+              Order ID:{' '}
+              {confirmedOrder.order_number ||
+                confirmedOrder.id}
             </p>
-            <p>Student: {confirmedOrder.studentName}</p>
-            <p>Pickup: {confirmedOrder.pickupTime}</p>
+
+            <p>
+              Student: {confirmedOrder.studentName}
+            </p>
+
+            <p>
+              Pickup: {confirmedOrder.pickupTime}
+            </p>
+
             <p>
               Total: ₹
-              {confirmedOrder.total_amount_paise !== undefined
-                ? (confirmedOrder.total_amount_paise / 100).toFixed(2)
+              {confirmedOrder.total_amount_paise !==
+              undefined
+                ? (
+                    confirmedOrder.total_amount_paise /
+                    100
+                  ).toFixed(2)
                 : totalPrice}
             </p>
-            <p>Status: {confirmedOrder.status}</p>
-            <p>Payment successful. Your order is confirmed!</p>
+
+            <p>
+              Status: {confirmedOrder.status}
+            </p>
+
+            <p>
+              Payment successful. Your order is confirmed!
+            </p>
           </div>
         )}
       </section>
 
       {/* FOOD CATEGORY NAVIGATION */}
+
       <nav className="category-nav">
         {CATEGORIES.map((cat) => (
           <a
@@ -758,8 +955,17 @@ function HomePage() {
         ))}
       </nav>
 
+      {/* MENU LOADING AND ERROR */}
+
       {loading && <p>Loading menu...</p>}
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+
+      {error && (
+        <p style={{ color: 'red' }}>
+          {error}
+        </p>
+      )}
+
+      {/* FOOD MENU */}
 
       {!loading &&
         !error &&
@@ -782,17 +988,25 @@ function HomePage() {
               id={cat.name}
               className="category-section"
             >
-              <h2 className="category-title">{cat.name}</h2>
+              <h2 className="category-title">
+                {cat.name}
+              </h2>
 
               {cat.hasSubsections ? (
                 <>
-                  <h3 className="subsection-title">🟢 VEG</h3>
+                  <h3 className="subsection-title">
+                    🟢 VEG
+                  </h3>
+
                   <MenuGrid
                     items={vegItems}
                     onAddToCart={addToCart}
                   />
 
-                  <h3 className="subsection-title">🔴 NON-VEG</h3>
+                  <h3 className="subsection-title">
+                    🔴 NON-VEG
+                  </h3>
+
                   <MenuGrid
                     items={nonVegItems}
                     onAddToCart={addToCart}
@@ -815,7 +1029,16 @@ function HomePage() {
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<HomePage />} />
+      <Route
+        path="/login"
+        element={<StudentLogin />}
+      />
+
+      <Route
+        path="/"
+        element={<HomePage />}
+      />
+
       <Route
         path="/ai-recommendations"
         element={<AIRecommendations />}

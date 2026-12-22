@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 
 const express = require('express');
@@ -11,30 +10,99 @@ const connectMongoDB = require('./config/mongodb');
 
 const aiRoutes = require('./routes/aiRoutes');
 const conversationRoutes = require('./routes/conversationRoutes');
+const authRoutes = require('./routes/authRoutes');
+
+const {
+    authenticateToken,
+    authorizeRole
+} = require('./middleware/authMiddleware');
+
+const { rateLimit } = require('express-rate-limit');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// ==========================================
 // RAZORPAY CONFIGURATION
+// ==========================================
+
+console.log('Razorpay credentials loaded:', {
+    keyIdPresent: Boolean(process.env.RAZORPAY_KEY_ID),
+    keySecretPresent: Boolean(process.env.RAZORPAY_KEY_SECRET)
+});
+
 const razorpay = new Razorpay({
     key_id: process.env.RAZORPAY_KEY_ID,
     key_secret: process.env.RAZORPAY_KEY_SECRET
 });
 
+// ==========================================
 // MIDDLEWARE
+// ==========================================
+
 app.use(cors());
 app.use(express.json());
 
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+        message: 'Too many authentication attempts. Please try again after 15 minutes.'
+    }
+});
+
+// ==========================================
 // REGISTER ROUTES
+// ==========================================
+
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/auth', authLimiter, authRoutes);
 
+// ==========================================
+// JWT AUTHENTICATION TEST
+// ==========================================
+
+app.get(
+    '/api/auth/test',
+    authenticateToken,
+    (req, res) => {
+        res.json({
+            message: 'JWT authentication successful',
+            user: req.user
+        });
+    }
+);
+
+// ==========================================
+// STAFF-ONLY TEST ROUTE
+// ==========================================
+
+app.get(
+    '/api/auth/staff-test',
+    authenticateToken,
+    authorizeRole('STAFF'),
+    (req, res) => {
+        res.json({
+            message: 'Staff authorization successful'
+        });
+    }
+);
+
+// ==========================================
 // HOME ROUTE
+// ==========================================
+
 app.get('/', (req, res) => {
     res.send('Welcome to the CampusBite API!');
 });
 
+// ==========================================
 // GET ALL MENU ITEMS
+// ==========================================
+
 app.get('/api/menu', async (req, res) => {
     try {
         const result = await pool.query(`
@@ -63,7 +131,10 @@ app.get('/api/menu', async (req, res) => {
     }
 });
 
+// ==========================================
 // GET ONE MENU ITEM
+// ==========================================
+
 app.get('/api/menu/:id', async (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -106,7 +177,10 @@ app.get('/api/menu/:id', async (req, res) => {
     }
 });
 
+// ==========================================
 // GET ALL ORDERS
+// ==========================================
+
 app.get('/api/orders', async (req, res) => {
     try {
         const result = await pool.query(`
@@ -150,7 +224,10 @@ app.get('/api/orders', async (req, res) => {
     }
 });
 
+// ==========================================
 // GET ONE ORDER
+// ==========================================
+
 app.get('/api/orders/:id', async (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -214,18 +291,19 @@ app.get('/api/orders/:id', async (req, res) => {
     }
 });
 
+// ==========================================
 // CREATE ORDER WITH PICKUP SLOT CAPACITY CHECK
-app.post('/api/orders', async (req, res) => {
+// ==========================================
+
+app.post('/api/orders', authenticateToken, async (req, res) => {
     const { items, slot_id } = req.body || {};
 
-    // VALIDATE ORDER ITEMS
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({
             error: 'Please provide at least one order item.'
         });
     }
 
-    // VALIDATE PICKUP SLOT ID
     if (
         !Number.isInteger(Number(slot_id)) ||
         Number(slot_id) <= 0
@@ -235,7 +313,6 @@ app.post('/api/orders', async (req, res) => {
         });
     }
 
-    // VALIDATE EACH FOOD ITEM
     for (const item of items) {
         if (
             !item ||
@@ -259,7 +336,6 @@ app.post('/api/orders', async (req, res) => {
         await client.query('BEGIN');
         transactionStarted = true;
 
-        // LOCK PICKUP SLOT
         const slotResult = await client.query(
             `SELECT *
              FROM pickup_slots
@@ -290,7 +366,6 @@ app.post('/api/orders', async (req, res) => {
             throw error;
         }
 
-        // COUNT CUSTOMER ORDERS
         const bookingResult = await client.query(
             `SELECT COUNT(*)::int AS booked_orders
              FROM orders
@@ -309,12 +384,10 @@ app.post('/api/orders', async (req, res) => {
             throw error;
         }
 
-        // GET UNIQUE MENU ITEM IDS
         const itemIds = [
             ...new Set(items.map(item => Number(item.id)))
         ];
 
-        // FETCH MENU ITEMS
         const menuResult = await client.query(
             `SELECT
                 id,
@@ -335,7 +408,6 @@ app.post('/api/orders', async (req, res) => {
         let totalAmountPaise = 0;
         const orderItems = [];
 
-        // CHECK FOOD AVAILABILITY
         for (const cartItem of items) {
             const menuItem = menuMap.get(Number(cartItem.id));
 
@@ -369,26 +441,26 @@ app.post('/api/orders', async (req, res) => {
             });
         }
 
-        // GENERATE ORDER NUMBER
         const orderNumber =
             'CB-' +
             Date.now() +
             '-' +
             crypto.randomBytes(3).toString('hex').toUpperCase();
 
-        // CREATE ORDER
         const orderResult = await client.query(
             `INSERT INTO orders (
                 order_number,
+                mongo_user_id,
                 slot_id,
                 source,
                 status,
                 total_amount_paise
             )
-            VALUES ($1, $2, $3, $4, $5)
+            VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING *`,
             [
                 orderNumber,
+                req.user.userId,
                 Number(slot_id),
                 'PREORDER',
                 'PENDING_PAYMENT',
@@ -398,7 +470,6 @@ app.post('/api/orders', async (req, res) => {
 
         const newOrder = orderResult.rows[0];
 
-        // SAVE INITIAL ORDER EVENT
         await client.query(
             `INSERT INTO order_events (
                 order_id,
@@ -409,7 +480,6 @@ app.post('/api/orders', async (req, res) => {
             [newOrder.id, null, newOrder.status]
         );
 
-        // SAVE ORDER ITEMS
         for (const item of orderItems) {
             await client.query(
                 `INSERT INTO order_items (
@@ -432,7 +502,6 @@ app.post('/api/orders', async (req, res) => {
             );
         }
 
-        // CREATE PENDING PAYMENT
         await client.query(
             `INSERT INTO payments (
                 order_id,
@@ -447,7 +516,6 @@ app.post('/api/orders', async (req, res) => {
             ]
         );
 
-        // COMMIT TRANSACTION
         await client.query('COMMIT');
         transactionStarted = false;
 
@@ -456,6 +524,7 @@ app.post('/api/orders', async (req, res) => {
             order: {
                 id: newOrder.id,
                 order_number: newOrder.order_number,
+                mongo_user_id: newOrder.mongo_user_id,
                 slot_id: newOrder.slot_id,
                 source: newOrder.source,
                 status: newOrder.status,
@@ -478,7 +547,7 @@ app.post('/api/orders', async (req, res) => {
         }
 
         console.error('Order creation error:', error.message);
-        
+
         const statusCode = error.statusCode || 500;
 
         res.status(statusCode).json({
@@ -494,7 +563,10 @@ app.post('/api/orders', async (req, res) => {
     }
 });
 
+// ==========================================
 // UPDATE ORDER STATUS AND SAVE HISTORY
+// ==========================================
+
 app.patch('/api/orders/:id/status', async (req, res) => {
     const id = Number(req.params.id);
     const { status } = req.body || {};
@@ -559,7 +631,6 @@ app.patch('/api/orders/:id/status', async (req, res) => {
             });
         }
 
-        // PAYMENT MUST BE SUCCESSFUL BEFORE PLACING ORDER
         if (status === 'PLACED') {
             const paymentResult = await client.query(
                 `SELECT status
@@ -591,7 +662,6 @@ app.patch('/api/orders/:id/status', async (req, res) => {
             [status, id]
         );
 
-        // SAVE ORDER STATUS HISTORY
         await client.query(
             `INSERT INTO order_events (
                 order_id,
@@ -635,7 +705,10 @@ app.patch('/api/orders/:id/status', async (req, res) => {
     }
 });
 
+// ==========================================
 // GET AVAILABLE PICKUP SLOTS
+// ==========================================
+
 app.get('/api/pickup-slots', async (req, res) => {
     try {
         const result = await pool.query(`
@@ -672,7 +745,10 @@ app.get('/api/pickup-slots', async (req, res) => {
     }
 });
 
+// ==========================================
 // CREATE A NEW PICKUP SLOT
+// ==========================================
+
 app.post('/api/pickup-slots', async (req, res) => {
     try {
         const { start_at, end_at, max_orders } = req.body || {};
@@ -733,7 +809,10 @@ app.post('/api/pickup-slots', async (req, res) => {
     }
 });
 
+// ==========================================
 // UPDATE FOOD ITEM AVAILABILITY
+// ==========================================
+
 app.patch('/api/menu/:id/availability', async (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -779,9 +858,25 @@ app.patch('/api/menu/:id/availability', async (req, res) => {
     }
 });
 
+// ==========================================
 // CREATE RAZORPAY PAYMENT ORDER
+// ==========================================
+
 app.post('/api/payments/create-order', async (req, res) => {
     try {
+        console.log('Razorpay payment order request received');
+
+        if (
+            !process.env.RAZORPAY_KEY_ID ||
+            !process.env.RAZORPAY_KEY_SECRET
+        ) {
+            console.error('Razorpay credentials are missing.');
+
+            return res.status(500).json({
+                error: 'Razorpay credentials are not configured on the server.'
+            });
+        }
+
         const { order_id } = req.body || {};
 
         if (
@@ -814,7 +909,6 @@ app.post('/api/payments/create-order', async (req, res) => {
             });
         }
 
-        // CHECK PAYMENT RECORD BEFORE CREATING RAZORPAY ORDER
         const paymentCheck = await pool.query(
             `SELECT id, amount_paise, status
              FROM payments
@@ -847,11 +941,16 @@ app.post('/api/payments/create-order', async (req, res) => {
             });
         }
 
+        console.log('Creating Razorpay order for CampusBite order:', order.id);
+        console.log('Payment amount in paise:', Number(order.total_amount_paise));
+
         const razorpayOrder = await razorpay.orders.create({
             amount: Number(order.total_amount_paise),
             currency: 'INR',
             receipt: order.order_number
         });
+
+        console.log('Razorpay order created successfully:', razorpayOrder.id);
 
         await pool.query(
             `UPDATE payments
@@ -870,16 +969,33 @@ app.post('/api/payments/create-order', async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Razorpay error:', error.message);
-        console.error('Razorpay response:', error.response?.data);
+        console.error('========== RAZORPAY ERROR ==========');
+
+        console.error('Error object:');
+        console.dir(error, { depth: 5 });
+
+        console.error('Error message:', error?.message);
+        console.error('Error status:', error?.statusCode);
+        console.error('Error description:', error?.error?.description);
+        console.error('Error code:', error?.error?.code);
+        console.error('Error response:', error?.response?.data);
+
+        console.error('====================================');
 
         res.status(500).json({
-            error: 'Unable to create payment order'
+            error: 'Unable to create payment order',
+            details:
+                error?.error?.description ||
+                error?.message ||
+                'Unknown Razorpay error'
         });
     }
 });
 
+// ==========================================
 // VERIFY RAZORPAY PAYMENT
+// ==========================================
+
 app.post('/api/payments/verify', async (req, res) => {
     try {
         const {
@@ -906,7 +1022,6 @@ app.post('/api/payments/verify', async (req, res) => {
             });
         }
 
-        // VERIFY RAZORPAY SIGNATURE
         const expectedSignature = crypto
             .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
             .update(razorpay_order_id + '|' + razorpay_payment_id)
@@ -927,12 +1042,12 @@ app.post('/api/payments/verify', async (req, res) => {
             });
         }
 
-        // FIND THE MATCHING CAMPUSBITE PAYMENT
         const paymentResult = await pool.query(
             `SELECT
                 p.id,
                 p.order_id,
                 p.provider_order_id,
+                p.provider_payment_id,
                 p.amount_paise,
                 p.status,
                 o.total_amount_paise
@@ -957,7 +1072,6 @@ app.post('/api/payments/verify', async (req, res) => {
 
         const payment = paymentResult.rows[0];
 
-        // CHECK PAYMENT AMOUNT AGAINST CAMPUSBITE ORDER
         if (
             Number(payment.amount_paise) !==
             Number(payment.total_amount_paise)
@@ -967,7 +1081,6 @@ app.post('/api/payments/verify', async (req, res) => {
             });
         }
 
-        // VERIFY PAYMENT DIRECTLY WITH RAZORPAY
         const razorpayPayment = await razorpay.payments.fetch(
             razorpay_payment_id
         );
@@ -984,7 +1097,6 @@ app.post('/api/payments/verify', async (req, res) => {
             });
         }
 
-        // PREVENT REPLACING AN ALREADY SUCCESSFUL PAYMENT
         if (
             payment.status === 'SUCCESS' &&
             razorpay_payment_id !== payment.provider_payment_id
@@ -994,7 +1106,6 @@ app.post('/api/payments/verify', async (req, res) => {
             });
         }
 
-        // SAVE VERIFIED PAYMENT
         const updateResult = await pool.query(
             `UPDATE payments
              SET provider_payment_id = $1,
@@ -1029,14 +1140,20 @@ app.post('/api/payments/verify', async (req, res) => {
     }
 });
 
-// 404 - ROUTE NOT FOUND MIDDLEWARE
+// ==========================================
+// 404 - ROUTE NOT FOUND
+// ==========================================
+
 app.use((req, res) => {
     res.status(404).json({
         error: `Route not found: ${req.method} ${req.originalUrl}`
     });
 });
 
+// ==========================================
 // CENTRALIZED ERROR-HANDLING MIDDLEWARE
+// ==========================================
+
 app.use((error, req, res, next) => {
     console.error('Server error:', error.message);
 
@@ -1053,7 +1170,10 @@ app.use((error, req, res, next) => {
     });
 });
 
+// ==========================================
 // START SERVER
+// ==========================================
+
 connectMongoDB()
     .then(() => {
         app.listen(PORT, () => {
