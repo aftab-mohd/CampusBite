@@ -27,4 +27,7 @@ const userSchema = new mongoose.Schema({
     timestamps: true
 });
 
+// MongoDB index for searching users by role
+userSchema.index({ role: 1 });
+
 module.exports = mongoose.model('User', userSchema);

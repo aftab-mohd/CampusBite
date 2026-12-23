@@ -19,6 +19,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.5",
     "pg": "^8.23.1",
-    "razorpay": "^2.9.8"
+    "razorpay": "^2.9.8",
+    "sanitize-html": "^2.19.0"
   }
 }
