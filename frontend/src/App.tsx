@@ -1,9 +1,10 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 import AIRecommendations from './pages/AIRecommendations';
 import StudentLogin from './pages/StudentLogin';
 import './App.css';
+import { createCartCounter } from './utils/cartCounter';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -191,6 +192,8 @@ function MenuGrid({
 function HomePage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const cartActionCounter = useRef(createCartCounter());
+  const [totalAddActions, setTotalAddActions] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -335,6 +338,7 @@ function HomePage() {
 
   // ADD FOOD TO CART
   function addToCart(item: MenuItem) {
+    setTotalAddActions(cartActionCounter.current());
     setCart((prevCart) => {
       const existingItem = prevCart.find(
         (cartItem) => cartItem.id === item.id
@@ -770,6 +774,7 @@ function HomePage() {
 
       <section className="cart-box">
         <h2>Your Cart ({totalItems} items)</h2>
+        <p>Total Add-to-Cart Actions: {totalAddActions}</p>
 
         {cart.length === 0 ? (
           <p>

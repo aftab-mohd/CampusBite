@@ -1,71 +1,63 @@
 # Product Requirements Document (PRD) — CampusBite
 
+**Document Status:** Updated 29 December 2026
+
 ## 1. Project Overview
 
-**Project Name:** CampusBite
+CampusBite is a university cafe pre-ordering system. Students use a dedicated web application to browse the menu, add food to a cart, select a pickup slot and create an order for online payment.
 
-**Project Type:** University Cafe Pre-Order System
+Cafe staff use a separate Management Application to view orders, update preparation status and manage food availability.
 
-CampusBite is a web-based food pre-ordering system designed to reduce waiting time at university cafes. Students can register, log in, browse the menu, select food items, choose a pickup slot and place orders for online payment before collecting their food.
+The system also provides AI food recommendations using Google's Gemini API.
 
-The cafe management team uses a separate application to manage incoming pre-orders, update preparation status and control food availability.
-
-CampusBite also provides AI-powered food recommendations based on student preferences using Google's Gemini API.
-
-The system uses PostgreSQL for relational data and MongoDB Atlas for student authentication, conversations and AI recommendation history.
+PostgreSQL stores structured menu, order, pickup-slot and payment data. MongoDB Atlas stores student account information, conversations and recommendation history.
 
 ## 2. Problem Statement
 
-Students often spend a significant part of their lunch break waiting in cafe queues. This reduces the time available for eating and other activities.
+Students may spend a large part of their lunch break waiting in cafe queues. CampusBite aims to reduce this waiting time by allowing students to order in advance and choose a pickup slot.
 
-CampusBite aims to reduce waiting time by allowing students to order in advance, select a pickup slot and pay online before reaching the cafe.
+It also helps cafe staff organize incoming pre-orders and manage food preparation more efficiently.
 
-Students may also find it difficult to choose suitable food items. AI-powered recommendations help students discover available menu items based on their preferences.
+## 3. Objectives
 
-## 3. Project Objectives
-
-- Reduce student waiting time.
+- Reduce student waiting time through advance ordering.
 - Provide student registration and login.
-- Allow students to place food orders online.
-- Display available food items and prices.
-- Provide pickup time slots with capacity management.
-- Integrate online payments through Razorpay.
-- Help cafe staff manage pre-orders.
-- Provide order status updates.
-- Allow staff to control food availability.
-- Provide AI-powered food recommendations.
-- Store conversation and recommendation history in MongoDB.
-- Maintain separate Student and Management Applications.
+- Display menu items, prices and availability.
+- Support cart management and pickup-slot selection.
+- Create authenticated pre-orders.
+- Support online payment through Razorpay.
+- Allow staff to manage orders and food availability through a separate application.
+- Provide AI food recommendations based on student preferences.
+- Store conversation and recommendation history.
+- Apply input validation, password hashing and JWT authentication.
 
 ## 4. Target Users
 
-### Students
+### 4.1 Students
 
-Students use the Student Application to:
+Students can:
 
 - Register and log in.
-- Browse food items.
-- View food prices and availability.
-- Add items to their cart.
-- Select a pickup slot.
-- Place pre-orders.
+- Browse menu items, categories and prices.
+- Check food availability.
+- Add items to and manage their cart.
+- Select an available pickup slot.
+- Place a pre-order.
 - Proceed to online payment.
-- View order confirmation after successful payment.
-- Enter food preferences.
-- Receive AI-generated food recommendations.
+- View order status.
+- Request AI food recommendations.
 
-### Cafe Management Staff
+### 4.2 Cafe Staff
 
-Staff use the Management Application to:
+Cafe staff can:
 
-- View dashboard statistics.
-- View incoming pre-orders.
-- Check order details.
+- View dashboard information.
+- View incoming orders.
+- View order details and pickup information.
 - Accept orders.
 - Update preparation status.
-- Mark orders as ready.
-- Mark orders as collected.
-- Update food availability.
+- Mark orders as ready or collected.
+- Change menu-item availability.
 - View saved AI recommendation history.
 
 ## 5. Functional Requirements
@@ -74,261 +66,235 @@ Staff use the Management Application to:
 
 | ID | Requirement |
 |---|---|
-| FR-01 | Allow students to register an account. |
-| FR-02 | Allow registered students to log in. |
-| FR-03 | Authenticate students using JWT tokens. |
-| FR-04 | Display available menu items. |
-| FR-05 | Organize food items by category. |
-| FR-06 | Display item prices and descriptions. |
-| FR-07 | Allow students to manage their cart. |
-| FR-08 | Display the cart total. |
-| FR-09 | Display available pickup slots. |
-| FR-10 | Allow authenticated students to place pre-orders. |
-| FR-11 | Integrate Razorpay Test Mode payments. |
-| FR-12 | Display order confirmation after successful payment verification. |
-| FR-13 | Provide AI-powered food recommendations based on student preferences. |
-| FR-14 | Display AI recommendation explanations. |
-| FR-15 | Provide navigation between the home, login and AI recommendations pages. |
+| FR-01 | Students can register an account. |
+| FR-02 | Registered students can log in. |
+| FR-03 | The backend issues and verifies JWTs for protected operations. |
+| FR-04 | Students can browse menu items and categories. |
+| FR-05 | Menu prices and availability are displayed. |
+| FR-06 | Students can add, remove and change cart quantities. |
+| FR-07 | The cart displays item count and calculated total. |
+| FR-08 | The application displays available pickup slots. |
+| FR-09 | Authenticated students can create pre-orders. |
+| FR-10 | The application integrates Razorpay Test Mode. |
+| FR-11 | The backend verifies payment information before marking an order placed. |
+| FR-12 | Students can request AI recommendations based on preferences. |
+| FR-13 | AI recommendations are checked against the available menu. |
+| FR-14 | Students can navigate between home, login and AI recommendation pages. |
 
 ### 5.2 Management Application
 
 | ID | Requirement |
 |---|---|
-| FR-16 | Display dashboard order statistics. |
-| FR-17 | Display incoming orders. |
-| FR-18 | Allow staff to view order details. |
-| FR-19 | Allow staff to accept orders. |
-| FR-20 | Allow staff to update preparation status. |
-| FR-21 | Allow staff to mark orders as ready. |
-| FR-22 | Allow staff to mark orders as collected. |
-| FR-23 | Allow staff to update food availability. |
-| FR-24 | Display order placement and pickup times. |
-| FR-25 | Display saved AI recommendation history. |
+| FR-15 | Staff can view dashboard statistics and incoming orders. |
+| FR-16 | Staff can view order and pickup details. |
+| FR-17 | Staff can update order preparation status. |
+| FR-18 | Staff can mark orders ready and collected. |
+| FR-19 | Staff can update food availability. |
+| FR-20 | Staff can view saved AI recommendation history. |
 
 ### 5.3 Backend and Database
 
 | ID | Requirement |
 |---|---|
-| FR-26 | Store menu information in PostgreSQL. |
-| FR-27 | Store orders and order items in PostgreSQL. |
-| FR-28 | Store payment information in PostgreSQL. |
-| FR-29 | Manage pickup slot capacity. |
-| FR-30 | Maintain order status history. |
-| FR-31 | Validate food availability before order creation. |
-| FR-32 | Require valid student authentication for protected order creation. |
-| FR-33 | Prevent order placement when payment is unsuccessful. |
-| FR-34 | Store student authentication information in MongoDB. |
-| FR-35 | Store conversation documents in MongoDB. |
-| FR-36 | Store AI recommendation history in MongoDB. |
-| FR-37 | Provide REST APIs for authentication. |
-| FR-38 | Provide REST APIs for conversation CRUD operations. |
-| FR-39 | Provide REST APIs for AI recommendations. |
-| FR-40 | Validate AI-generated recommendations against available menu items. |
-| FR-41 | Handle invalid requests and server errors using appropriate HTTP status codes. |
+| FR-21 | Menu, orders, order items, payments and pickup slots are stored in PostgreSQL. |
+| FR-22 | Student accounts, conversations and AI recommendation history are stored in MongoDB. |
+| FR-23 | The backend validates order items, quantities, availability and pickup-slot capacity. |
+| FR-24 | Order totals are calculated using database prices. |
+| FR-25 | Protected order creation requires a valid JWT. |
+| FR-26 | An order cannot become PLACED before successful payment verification. |
+| FR-27 | Conversation APIs support CRUD operations. |
+| FR-28 | Invalid requests and server errors return suitable HTTP responses. |
+| FR-29 | Incoming request data is processed by input-sanitization middleware where configured. |
 
 ## 6. Non-Functional Requirements
 
-- **Performance:** Menu, order and recommendation information should load within a reasonable time.
-- **Reliability:** Orders and payment records should be stored in PostgreSQL, while student accounts, conversations and recommendation records are stored in MongoDB.
-- **Usability:** Both applications should have simple and understandable interfaces.
-- **Security:** Sensitive configuration and API secrets must remain on the backend.
-- **Authentication:** Student accounts must be authenticated before accessing protected operations.
-- **Password Security:** Student passwords must be hashed before storage.
-- **Maintainability:** Student and management applications should remain separate.
-- **Scalability:** The backend should support future features and additional users.
-- **Data Validation:** User inputs and AI-generated recommendations should be validated before processing or storage.
-- **Error Handling:** API failures should return meaningful JSON error responses with appropriate HTTP status codes.
+### Security
+- Passwords must be hashed before storage.
+- JWT authentication must protect restricted operations.
+- API rate limiting must help prevent abuse.
+- Environment variables must be used for sensitive credentials.
+- User input must be validated and sanitized where appropriate.
+
+### Usability
+- The interface should be simple and easy to understand.
+- Students should be able to place orders with minimal steps.
+- Staff should be able to update order statuses easily.
+
+### Reliability
+- Order and payment information should be stored reliably.
+- The backend should validate order information before processing.
+- Errors should be handled appropriately.
+
+### Maintainability
+- Student and Management applications must remain separate.
+- Backend routes and middleware should be organized into separate modules.
+- The project should use Git and GitHub for version control.
 
 ## 7. Technology Stack
 
 | Component | Technology |
 |---|---|
 | Student Frontend | React, TypeScript, Vite |
-| Client-side Routing | React Router |
 | Management Frontend | React, TypeScript, Vite |
 | Backend | Node.js, Express.js |
 | Relational Database | PostgreSQL |
-| NoSQL Database | MongoDB Atlas |
-| Database Driver | pg |
-| MongoDB ODM | Mongoose |
-| Authentication | JSON Web Token (JWT) |
+| Document Database | MongoDB Atlas |
+| ODM | Mongoose |
+| Authentication | JWT |
 | Password Hashing | bcryptjs |
-| AI Model | Google Gemini |
-| AI SDK | @google/genai |
+| AI Integration | Google Gemini API |
 | Payment Gateway | Razorpay Test Mode |
-| Middleware | CORS, Express JSON, authentication and error-handling middleware |
-| Environment Configuration | dotenv |
-| Version Control | Git, GitHub |
+| API Testing | Manual API testing and Node.js test runner |
+| Version Control | Git and GitHub |
+| CI | GitHub Actions |
 
 ## 8. Order Workflow
 
-The expected order lifecycle is:
+The order workflow is:
 
-```text
-Student Registers or Logs In
-        ↓
-Browses Menu
-        ↓
-Adds Items to Cart
-        ↓
-Selects Pickup Slot
-        ↓
-Creates Authenticated Order
-        ↓
-Creates Razorpay Payment Order
-        ↓
-Completes Online Payment
-        ↓
-Payment Verified
-        ↓
-Order Placed
-        ↓
-Staff Accepts Order
-        ↓
-Preparing
-        ↓
-Ready for Pickup
-        ↓
-Collected
-```
+1. Student logs in.
+2. Student browses the menu.
+3. Student adds food items to the cart.
+4. Student selects a pickup slot.
+5. Student creates an authenticated order.
+6. The order starts with PENDING_PAYMENT status.
+7. Student attempts payment through Razorpay.
+8. Backend verifies payment information.
+9. After successful verification, the order becomes PLACED.
+10. Staff accepts the order.
+11. Staff updates the order to PREPARING.
+12. Staff marks the order READY.
+13. Student collects the order.
+14. Staff marks the order COLLECTED.
 
-An order cannot move to `PLACED` until payment is successfully verified.
+Order status flow:
 
-The current implementation creates orders with the initial status `PENDING_PAYMENT`.
+PENDING_PAYMENT → PLACED → ACCEPTED → PREPARING → READY → COLLECTED
+
+The backend must verify successful payment before an order is moved to PLACED.
 
 ## 9. AI Recommendation Workflow
 
-CampusBite integrates Google's Gemini API to provide food recommendations.
+1. Student submits food preferences.
+2. Backend validates the request.
+3. Backend retrieves available menu items from PostgreSQL.
+4. Gemini receives the preferences and available-menu context.
+5. Gemini returns a structured response.
+6. Backend validates returned food names against the available menu.
+7. Recommendation history is stored in MongoDB.
+8. Student sees the recommendations.
+9. Management App can access saved recommendation history.
 
-Expected workflow:
+The AI prompt is designed to:
+- Recommend only available menu items.
+- Consider vegetarian and non-vegetarian preferences.
+- Avoid inventing food names and prices.
+- Return structured recommendation data.
 
-```text
-Student Enters Preferences
-        ↓
-Student Submits Request
-        ↓
-Backend Retrieves Available Menu
-        ↓
-Gemini API Receives Prompt
-        ↓
-Gemini Generates Structured JSON
-        ↓
-Backend Validates Recommendations
-        ↓
-Recommendations Saved in MongoDB
-        ↓
-Student Views Recommendations
-        ↓
-Management Views Recommendation History
-```
+AI output must be validated by the backend before being displayed or stored.
 
-### AI Requirements
+## 10. Payment Requirements and Current Status
 
-- Recommendations must use the available menu.
-- Unavailable food items must not be recommended.
-- Student preferences should be considered.
-- The AI should not invent menu items or prices.
-- The response should follow the expected JSON structure.
-- Recommendation history should be stored in MongoDB.
+Razorpay Test Mode is integrated into CampusBite.
 
-## 10. Payment Requirements
+The backend is responsible for:
+- Creating Razorpay payment orders.
+- Storing payment-related identifiers.
+- Verifying payment signatures.
+- Updating local payment and order statuses after successful verification.
 
-- Razorpay is used for online payment processing.
-- The current implementation uses Razorpay Test Mode.
-- Payment orders are created through the backend.
-- Payment signatures and payment details are verified by the backend.
-- Successful payment updates the payment record.
-- The order is moved to `PLACED` after successful verification.
-- Order amounts are calculated by the backend using database prices.
+**Current testing note:**
 
-**Current implementation status:** Razorpay integration is present, but payment-order creation currently returns HTTP 400 with `BAD_REQUEST_ERROR: Access Denied`. Successful checkout and payment verification require further testing after this issue is resolved.
+A recent test returned HTTP 400 `BAD_REQUEST_ERROR: Access Denied` during Razorpay payment-order creation.
 
-Production payment deployment requires additional verification and security hardening.
+Therefore, the complete payment flow needs to be re-tested after resolving the provider or credential issue.
 
-## 11. Project Scope
+## 11. JavaScript Concepts and Testing
 
-### Included in Current Implementation
+### JavaScript Closure
 
-- Separate Student and Management Applications.
+A closure-based cart action counter is implemented in the Student App.
+
+The implementation uses:
+- A closure to maintain a private counter.
+- React `useRef` to retain the closure function instance across renders.
+- React `useState` to display the updated counter value.
+
+### Input Sanitization
+
+Input-sanitization middleware is present in the backend project.
+
+It is intended to clean user-controlled input before it reaches application logic.
+
+### Automated Testing
+
+A Node.js built-in test file has been added for input-sanitization behavior.
+
+The test currently has an unresolved module import path. It must not be described as passing until the path is corrected and the test is successfully executed.
+
+### Frontend Build
+
+The Student App production build completed successfully in the latest reported build.
+
+### Continuous Integration
+
+The existing GitHub Actions backend workflow installs dependencies and performs JavaScript syntax checks.
+
+The workflow should be updated to run the automated test suite after the test import issue is fixed.
+
+## 12. Project Scope
+
+### Implemented or Present
+
+- Separate Student and Management applications.
 - Student registration and login.
-- Password hashing using bcryptjs.
-- JWT-based student authentication.
-- Protected student order creation.
-- Menu browsing and food availability.
-- Shopping cart.
-- Pickup slot selection and capacity management.
-- Online pre-order creation.
-- Razorpay Test Mode integration.
-- Order management and status updates.
-- Order details and pickup time display.
-- PostgreSQL database integration.
+- Password hashing.
+- JWT authentication.
+- Menu browsing.
+- Cart functionality.
+- Pickup-slot functionality.
+- Order creation and order status management.
+- PostgreSQL integration.
 - MongoDB Atlas integration.
-- MongoDB conversation CRUD operations.
-- Gemini API integration.
-- Prompt engineering and structured AI responses.
-- AI-powered food recommendations.
-- AI recommendation history storage.
-- AI recommendation display in both applications.
-- React Router client-side navigation.
-- Express middleware and error handling.
-- Environment variable and secrets management.
+- Gemini AI recommendation integration.
+- AI recommendation history.
+- Razorpay Test Mode integration.
+- Closure-based cart action counter.
+- Input-sanitization middleware.
+- Automated sanitizer test file.
+- GitHub Actions backend syntax-check workflow.
 
-### Not Included in Current Implementation
+### Not Yet Confirmed as Complete
 
-- Walk-in order management.
-- Integration with the cafe's existing POS software.
-- Staff authentication and complete role-based authorization, unless separately implemented and verified.
-- Production payment processing.
-- Automatic SMS or email notifications.
-- Production cloud deployment.
+- Successful Razorpay end-to-end payment after the reported Access Denied error.
+- Complete staff authentication and role-based authorization across all management operations.
+- Passing automated sanitizer test suite.
+- Full end-to-end automated testing.
+- Production deployment.
 
-Walk-in orders continue to be handled by the cafe's existing POS system.
+## 13. Future Enhancements
 
-## 12. Future Enhancements
+- Complete staff authentication and role-based access control.
+- Resolve and re-test Razorpay checkout.
+- Add refund and cancellation support.
+- Integrate walk-in/POS operations.
+- Add real-time notifications.
+- Improve AI recommendations using order history.
+- Expand automated unit and integration tests.
+- Deploy the application to a cloud platform.
+- Add production monitoring.
 
-- Staff login and complete role-based authorization in the Management App.
-- Production Razorpay integration.
-- Refund and cancellation functionality.
-- Walk-in order integration.
-- Integration with the cafe's existing POS software.
-- Real-time notifications.
-- Kitchen workload management.
-- Improved AI recommendations using previous order history.
-- AI recommendation buttons connected directly to the cart.
-- Cloud deployment and production monitoring.
-- Automated backend and frontend testing.
+## 14. Acceptance Criteria
 
-## 13. Project Success Criteria
-
-The project is considered functionally successful when:
-
-1. Students can register and log in.
-2. Student authentication works using JWT.
-3. Students can browse the menu.
-4. Students can add items to their cart.
-5. Students can select an available pickup slot.
-6. Authenticated students can create pre-orders.
-7. Students can complete a successful test payment.
-8. Staff can view incoming orders.
-9. Staff can update order statuses.
-10. Staff can manage food availability.
-11. Order and payment information is stored in PostgreSQL.
-12. Students can receive AI-powered food recommendations.
-13. AI recommendations are validated against available menu items.
-14. Conversation and recommendation records can be stored in MongoDB.
-15. Management staff can view saved recommendation history.
-16. Student-side navigation works using React Router.
-17. Backend APIs return appropriate error responses.
-18. Both applications communicate successfully with the backend.
-
-## 14. Current Project Status
-
-The CampusBite core pre-order workflow, separate Student and Management Applications, PostgreSQL integration, MongoDB Atlas integration, student registration and login, JWT-based authentication, and Gemini-powered food recommendation functionality have been implemented and tested locally to varying degrees.
-
-Students can authenticate and submit protected order requests. The backend uses PostgreSQL to manage menu items, orders, order items, payments and pickup slots. MongoDB stores student account information, conversations and AI recommendation records.
-
-The Management Application supports order viewing, order status updates and food availability management.
-
-Razorpay Test Mode integration is implemented, but payment-order creation currently encounters an HTTP 400 `Access Denied` error. Therefore, successful end-to-end payment processing remains to be verified.
-
-Walk-in integration, complete staff authentication and authorization, production payment processing, automated notifications and cloud deployment remain future work.
+1. A student can register and log in.
+2. Protected order creation rejects missing or invalid authentication.
+3. Students can browse the menu and manage their cart.
+4. Students can select an available pickup slot.
+5. The backend validates availability and calculates order totals.
+6. The order is not marked placed before payment verification.
+7. Staff can view and update orders through the Management App, subject to implemented access controls.
+8. Food availability can be updated.
+9. AI recommendations are checked against available menu items.
+10. Conversation and recommendation records can be stored and retrieved.
+11. Both frontend applications can communicate with the backend.
+12. Automated tests pass after the sanitizer test import path is corrected.
