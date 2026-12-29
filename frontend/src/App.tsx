@@ -5,6 +5,8 @@ import AIRecommendations from './pages/AIRecommendations';
 import StudentLogin from './pages/StudentLogin';
 import './App.css';
 import { createCartCounter } from './utils/cartCounter';
+import JavaScriptConcepts from './pages/JavaScriptConcepts';
+import FoodCard from './components/FoodCard';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -133,61 +135,21 @@ function MenuGrid({
 }) {
   return (
     <div className="menu-grid">
-      {items.map((item) => {
-        const isAvailable =
-          item.availability_status === 'AVAILABLE';
-
-        return (
-          <div key={item.id} className="menu-card">
-            <div>
-              <div className="card-top">
-                <h4 className="item-name">
-                  {item.item_name}
-                </h4>
-
-                <span
-                  title={
-                    item.food_type === 'VEG'
-                      ? 'Veg'
-                      : 'Non-Veg'
-                  }
-                >
-                  {item.food_type === 'VEG' ? '🟢' : '🔴'}
-                </span>
-              </div>
-
-              <p className="item-desc">
-                {item.description}
-              </p>
-            </div>
-
-            <div>
-              <div className="card-footer">
-                <span className="item-price">
-                  ₹{item.price}
-                </span>
-
-                <span className="prep-time">
-                  {item.preparation_time} min
-                </span>
-              </div>
-
-              <button
-                type="button"
-                className="add-btn"
-                disabled={!isAvailable}
-                onClick={() => onAddToCart(item)}
-              >
-                {isAvailable ? 'Add to Cart' : 'Out of Stock'}
-              </button>
-            </div>
-          </div>
-        );
-      })}
+      {items.map((item) => (
+        <FoodCard
+          key={item.id}
+          itemName={item.item_name}
+          price={item.price}
+          description={item.description}
+          foodType={item.food_type}
+          preparationTime={item.preparation_time}
+          available={item.availability_status === 'AVAILABLE'}
+          onAddToCart={() => onAddToCart(item)}
+        />
+      ))}
     </div>
   );
 }
-
 // CAMPUSBITE HOME PAGE
 function HomePage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -674,16 +636,19 @@ function HomePage() {
           Fresh campus cafe food — browse by category and pre-order!
         </p>
 
-        <nav>
-          <Link to="/">Home</Link>
-          {' | '}
-          <Link to="/ai-recommendations">
-            AI Recommendations
-          </Link>
-          {' | '}
-          <Link to="/login">Student Login</Link>
-        </nav>
-      </header>
+<nav>
+  <Link to="/">Home</Link>
+  {' | '}
+  <Link to="/ai-recommendations">
+    AI Recommendations
+  </Link>
+  {' | '}
+  <Link to="/login">Student Login</Link>
+  {' | '}
+  <Link to="/javascript-concepts">
+    JavaScript Concepts
+  </Link>
+</nav>      </header>
 
       {/* AI FOOD RECOMMENDATION SECTION */}
 
@@ -1048,7 +1013,12 @@ function App() {
         path="/ai-recommendations"
         element={<AIRecommendations />}
       />
+      <Route
+  path="/javascript-concepts"
+  element={<JavaScriptConcepts />}
+/>
     </Routes>
+    
   );
 }
 

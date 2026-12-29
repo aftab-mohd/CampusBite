@@ -2,8 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const sanitizeInput = require('../middleware/sanitizeInput');
-
+const sanitizeInput = require('../backend/middleware/sanitizeInput');
 test('removes HTML and script tags from user input', () => {
     const req = {
         body: {
