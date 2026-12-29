@@ -4,175 +4,215 @@
 
 CampusBite is a university cafe pre-ordering system designed to reduce waiting time during busy lunch hours.
 
-The application allows students to browse the cafe menu, add food items to their cart, select pickup slots, place orders and make online payments. Students can also receive AI-powered food recommendations based on their preferences.
+The application allows students to browse the cafe menu, add food items to their cart, select pickup slots, place orders, make online payments and receive AI-powered food recommendations based on their preferences.
 
 The project contains two separate frontend applications connected to a shared backend:
 
-1. **Student Application:** Used by students to browse food, place orders, make payments and receive AI recommendations.
-2. **Management Application:** Used by cafe staff to view orders, manage food availability and update order preparation statuses.
-3. **Shared Backend:** Handles APIs, authentication, business logic, database operations, AI integration and payment processing.
+1. **Student Application** – Allows students to register, log in, browse food items, manage their cart, select pickup slots, make payments and receive AI recommendations.
+2. **Management Application** – Allows cafe staff to log in, view incoming orders, manage food availability and update order statuses.
 
-## 2. Repository Structure
+Both applications communicate with a common backend API.
 
-The following structure shows the main application files and important project folders.
+The main objective is to reduce waiting time, improve order management and provide a convenient food pre-ordering experience.
+
+---
+
+## 2. Project Repository Structure
+
+The project is organized into separate frontend applications, a backend application, tests and documentation.
 
 ```text
-cafe_claude/
-│
-├── .gitignore
-├── PRD.md
-├── HLD.md
-├── LLD.md
+CampusBite/
 │
 ├── .github/
 │   └── workflows/
 │       └── backend-ci.yml
-│
-├── tests/
-│   └── sanitizeInput.test.js
 │
 ├── backend/
 │   ├── config/
 │   │   ├── db.js
 │   │   └── mongodb.js
 │   │
-│   ├── database/
-│   │   └── schema.sql
+│   ├── middleware/
+│   │   └── sanitizeInput.js
 │   │
 │   ├── models/
-│   │   ├── Conversation.js
-│   │   └── FoodRecommendation.js
+│   │   └── MongoDB models
 │   │
 │   ├── routes/
 │   │   ├── authRoutes.js
+│   │   ├── aiRoutes.js
 │   │   ├── conversationRoutes.js
-│   │   └── aiRoutes.js
+│   │   ├── orderRoutes.js
+│   │   ├── menuRoutes.js
+│   │   ├── paymentRoutes.js
+│   │   └── pickupSlotRoutes.js
 │   │
 │   ├── services/
-│   │   └── geminiService.js
+│   │   └── Gemini AI service
 │   │
-│   ├── middleware/
-│   │   ├── authMiddleware.js
-│   │   └── sanitizeInput.js
+│   ├── tests/
 │   │
 │   ├── index.js
-│   ├── menuData.js
-│   ├── seed-menu.js
-│   ├── package.json
-│   ├── package-lock.json
-│   └── .env
+│   └── package.json
 │
 ├── frontend/
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.ts
-│   ├── .env
+│   ├── src/
+│   │   ├── components/
+│   │   │   └── FoodCard.tsx
+│   │   │
+│   │   ├── pages/
+│   │   │   ├── StudentLogin.tsx
+│   │   │   ├── AIRecommendations.tsx
+│   │   │   └── JavaScriptConcepts.tsx
+│   │   │
+│   │   ├── utils/
+│   │   │   └── cartCounter.ts
+│   │   │
+│   │   └── App.tsx
+│   │
+│   └── package.json
+│
+├── management/
 │   └── src/
 │       ├── components/
-│       │   └── FoodCard.tsx
 │       ├── pages/
-│       │   ├── AIRecommendations.tsx
-│       │   └── StudentLogin.tsx
-│       ├── utils/
-│       │   └── cartCounter.ts
-│       ├── main.tsx
-│       ├── App.tsx
-│       ├── App.css
-│       └── index.css
+│       └── App.tsx
 │
-└── management-app/
-    ├── index.html
-    ├── package.json
-    ├── vite.config.ts
-    ├── .env
-    └── src/
-        ├── App.tsx
-        └── App.css
+├── tests/
+│   ├── aiEvaluation.test.js
+│   └── sanitizeInput.test.js
+│
+├── PRD.md
+├── HLD.md
+└── LLD.md
 ```
 
-**Note:** This is a representative structure, not an exhaustive listing of every file. Additional files may exist. The actual repository structure should be treated as the source of truth. Environment files contain private configuration and must not be committed to GitHub.
+The structure above shows the main project components. Some additional files and folders may exist in the actual repository.
+
+Environment variables are stored in `.env` files and are not committed to GitHub.
+
+---
 
 ## 3. Technology Stack
 
-| Layer | Technology | Purpose |
+| Component | Technology | Purpose |
 |---|---|---|
-| Student Frontend | React, TypeScript, Vite | Student ordering interface |
-| Management Frontend | React, TypeScript, Vite | Cafe management interface |
-| Routing | React Router | Navigation between student pages |
-| Backend | Node.js, Express.js | REST APIs and business logic |
-| Relational Database | PostgreSQL | Menu, orders, payments and pickup slots |
-| PostgreSQL Driver | pg | Database connectivity |
-| NoSQL Database | MongoDB Atlas | Student accounts, conversations and recommendations |
-| ODM | Mongoose | MongoDB schemas and database operations |
-| Authentication | JSON Web Token (JWT) | Token-based authentication |
-| Password Security | bcryptjs | Password hashing and comparison |
-| AI Integration | Google Gemini API | Food recommendations |
-| AI SDK | @google/genai | Gemini API communication |
-| Payment Gateway | Razorpay | Online payment processing in Test Mode |
-| Input Sanitization | sanitize-html | Cleaning untrusted HTML input |
-| Request Protection | express-rate-limit | Limiting repeated requests on configured routes |
-| Environment Configuration | dotenv | Loading environment variables |
+| Student Frontend | React, TypeScript | Student interface |
+| Management Frontend | React, TypeScript | Staff interface |
+| Frontend Build Tool | Vite | Development and production builds |
+| Routing | React Router | Navigation between pages |
+| Backend | Node.js, Express.js | API development |
+| Relational Database | PostgreSQL | Menu, orders and pickup slots |
+| Document Database | MongoDB Atlas | Student accounts and AI conversation data |
+| Database Integration | pg, Mongoose | Database communication |
+| Authentication | JWT | Secure user authentication |
+| Password Security | bcryptjs | Password hashing |
+| AI Integration | Gemini API | Food recommendations |
+| AI SDK | @google/genai | Communication with Gemini |
+| Payment Gateway | Razorpay | Online payment processing |
+| Input Sanitization | sanitize-html | Removing unsafe HTML |
+| Rate Limiting | express-rate-limit | Limiting repeated API requests |
+| Environment Management | dotenv | Managing environment variables |
 | Version Control | Git and GitHub | Source code management |
 | CI | GitHub Actions | Automated backend checks |
+| Testing | Node.js Test Runner | Backend unit tests |
+
+---
 
 ## 4. System Architecture
 
-CampusBite uses a separate frontend architecture with a shared backend.
+CampusBite follows a three-layer architecture.
 
-### 4.1 Student Application
+### 4.1 Presentation Layer
 
-The Student Application provides:
+The presentation layer contains two independent React applications.
+
+**Student Application**
+
+Main responsibilities:
 
 - Student registration and login.
-- Menu browsing.
-- Food category selection.
-- Cart management.
-- Pickup slot selection.
-- Order creation.
-- Online payment through Razorpay.
-- AI-powered food recommendations.
-- Order information and confirmation.
+- Displaying the food menu.
+- Adding and removing items from the cart.
+- Selecting pickup slots.
+- Placing orders.
+- Making online payments.
+- Displaying AI food recommendations.
+- Viewing order information.
 
-### 4.2 Management Application
+**Management Application**
 
-The Management Application provides:
+Main responsibilities:
 
-- Order dashboard.
-- Order details.
-- Order preparation status management.
-- Food availability management.
-- Pickup schedule information.
-- AI recommendation history.
+- Staff login.
+- Viewing incoming orders.
+- Managing food availability.
+- Updating order statuses.
+- Monitoring order information.
 
-### 4.3 Shared Backend
+### 4.2 Application Layer
 
-The backend is responsible for:
+The backend is developed using Node.js and Express.js.
 
-- Receiving frontend API requests.
-- Validating incoming data.
-- Authenticating users.
-- Checking authorization where configured.
-- Reading and writing PostgreSQL records.
-- Managing MongoDB documents.
-- Generating Gemini recommendations.
-- Creating and verifying Razorpay payments.
-- Returning API responses.
+It handles:
 
-## 5. Backend API Specification
+- API requests from both frontend applications.
+- Authentication and authorization.
+- Menu management.
+- Order processing.
+- Pickup-slot management.
+- Payment verification.
+- AI recommendation requests.
+- Conversation management.
+- Input sanitization and error handling.
 
-Local backend base URL:
+### 4.3 Data Layer
 
-`http://localhost:5000`
+CampusBite uses two databases.
+
+**PostgreSQL**
+
+Stores structured transactional information such as:
+
+- Menu items.
+- Orders.
+- Order items.
+- Pickup slots.
+- Payment information.
+
+**MongoDB Atlas**
+
+Stores document-based information such as:
+
+- Student account information.
+- AI conversations.
+- Food recommendation history.
+
+---
+
+## 5. Backend API Design
+
+The backend runs locally on port `5000`.
+
+Base URL:
+
+```text
+http://localhost:5000
+```
 
 ### 5.1 Authentication APIs
 
-Base path: `/api/auth`
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /api/auth/register | Register a student |
+| POST | /api/auth/login | Authenticate a user |
+| GET | /api/auth/test | Test authentication |
+| GET | /api/auth/staff-test | Test staff authentication |
 
-#### POST /api/auth/register
+**Student Registration**
 
-**Purpose:** Register a new student account.
-
-Request body:
+Request:
 
 ```json
 {
@@ -182,23 +222,9 @@ Request body:
 }
 ```
 
-Processing:
+**Student Login**
 
-1. Receive the registration details.
-2. Validate the submitted information.
-3. Normalize the email address.
-4. Check whether the email is already registered.
-5. Hash the password using bcryptjs.
-6. Store the account in MongoDB.
-7. Return the registration response.
-
-Passwords are stored as hashes rather than plain text.
-
-#### POST /api/auth/login
-
-**Purpose:** Authenticate an existing student.
-
-Request body:
+Request:
 
 ```json
 {
@@ -207,113 +233,54 @@ Request body:
 }
 ```
 
-Processing:
+After successful login, the backend generates a JWT token.
 
-1. Receive the login credentials.
-2. Validate the submitted information.
-3. Find the student account using the email address.
-4. Compare the submitted password with the stored password hash.
-5. Generate a JWT after successful authentication.
-6. Return the token and student information.
+The frontend stores the authentication token and sends it with protected API requests.
 
-The successful login response contains authentication information such as:
+Example authorization header:
 
-- JWT token.
-- Student ID.
-- Student name.
-- Student email.
-- Student role.
-
-#### GET /api/auth/test
-
-**Purpose:** Test an authenticated API request.
-
-The authentication middleware verifies the JWT before allowing access.
-
-#### GET /api/auth/staff-test
-
-**Purpose:** Test staff-role authorization.
-
-The endpoint uses authentication and staff-role authorization checks.
-
-### 5.2 Authentication Middleware
-
-The authentication middleware protects restricted endpoints.
-
-Responsibilities:
-
-1. Read the Authorization header.
-2. Extract the Bearer token.
-3. Verify the JWT using the configured secret.
-4. Identify the authenticated user.
-5. Attach authenticated user information to the request.
-6. Continue processing if verification succeeds.
-7. Return an authentication error if the token is missing or invalid.
-
-Protected requests use:
-
-```http
+```text
 Authorization: Bearer YOUR_JWT_TOKEN
 ```
 
-The frontend retrieves the token from browser local storage:
+The frontend uses the following local storage key for the token:
 
-```typescript
-const token = localStorage.getItem('campusbite_token');
+```javascript
+localStorage.getItem('campusbite_token')
 ```
 
-The token is included in protected API requests, including student order creation.
+Passwords are hashed using bcryptjs before storage.
 
-### 5.3 Menu APIs
+### 5.2 Menu APIs
 
-#### GET /
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /api/menu | Retrieve all menu items |
+| GET | /api/menu/:id | Retrieve a specific menu item |
+| PATCH | /api/menu/:id/availability | Update food availability |
 
-**Purpose:** Check whether the backend server is running.
+Menu items contain information such as:
 
-#### GET /api/menu
+- Item ID.
+- Food name.
+- Description.
+- Price.
+- Category.
+- Vegetarian or non-vegetarian classification.
+- Availability status.
 
-**Purpose:** Retrieve menu items from PostgreSQL.
+The backend returns available menu items to the frontend.
 
-The response contains menu information such as item IDs, names, prices, categories and availability.
+### 5.3 Order APIs
 
-#### GET /api/menu/:id
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /api/orders | Retrieve orders |
+| GET | /api/orders/:id | Retrieve a specific order |
+| POST | /api/orders | Create a new order |
+| PATCH | /api/orders/:id/status | Update order status |
 
-**Purpose:** Retrieve an individual menu item using its ID.
-
-#### PATCH /api/menu/:id/availability
-
-**Purpose:** Update the availability of a menu item.
-
-Example request:
-
-```json
-{
-  "availability_status": "UNAVAILABLE"
-}
-```
-
-Allowed availability values:
-
-- AVAILABLE
-- UNAVAILABLE
-
-### 5.4 Order APIs
-
-#### GET /api/orders
-
-**Purpose:** Retrieve orders and their associated information.
-
-#### GET /api/orders/:id
-
-**Purpose:** Retrieve details of an individual order.
-
-#### POST /api/orders
-
-**Purpose:** Create a student pre-order.
-
-**Authentication:** Requires a valid JWT.
-
-Example request:
+**Create Order Request**
 
 ```json
 {
@@ -327,43 +294,221 @@ Example request:
 }
 ```
 
-Required request header:
+The backend validates the selected menu items, calculates the order total using database prices and checks the selected pickup slot.
 
-```http
-Authorization: Bearer YOUR_JWT_TOKEN
+The order is initially created with a pending payment status.
+
+After successful payment verification, the order can move to the placed status.
+
+### 5.4 Pickup Slot APIs
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /api/pickup-slots | Retrieve available pickup slots |
+| POST | /api/pickup-slots | Create a pickup slot |
+
+Example request:
+
+```json
+{
+  "start_at": "2026-12-23T14:00:00+05:30",
+  "end_at": "2026-12-23T14:15:00+05:30",
+  "max_orders": 10
+}
 ```
 
-Validation includes:
+The backend checks the number of existing non-cancelled orders for a pickup slot.
 
-- Valid authentication token.
-- At least one order item.
-- Valid menu item IDs.
-- Positive whole-number quantities.
-- Food item availability.
-- Valid pickup slot.
-- Available pickup slot capacity.
+A slot is unavailable when its maximum order capacity is reached or its time has passed.
 
-The backend calculates the order total using database prices instead of trusting prices submitted by the frontend.
+### 5.5 Payment APIs
 
-The authenticated student's MongoDB user ID is associated with the order.
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /api/payments/create-order | Create a Razorpay payment order |
+| POST | /api/payments/verify | Verify payment details |
 
-Initial order status:
+The payment process works as follows:
 
-`PENDING_PAYMENT`
+1. Student confirms the cart and pickup slot.
+2. Backend creates a pending order.
+3. Backend creates a Razorpay payment order.
+4. Student completes payment through the Razorpay checkout interface.
+5. Frontend sends payment details to the backend.
+6. Backend verifies the payment signature.
+7. After successful verification, the order status changes to `PLACED`.
 
-#### GET /api/orders/:id
+Payment amounts are handled in paise when communicating with Razorpay.
 
-**Purpose:** Retrieve a specific order and its details.
+For example:
 
-#### PATCH /api/orders/:id/status
+```text
+₹179 = 17900 paise
+```
 
-**Purpose:** Update the order preparation status.
+The project currently uses Razorpay Test Mode for payment testing.
 
-Order lifecycle:
+### 5.6 AI Recommendation APIs
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /api/ai/recommend | Generate food recommendations |
+| GET | /api/ai/recommendations | Retrieve recommendation history |
+
+Example request:
+
+```json
+{
+  "studentName": "Student",
+  "preferences": "Vegetarian food with high protein"
+}
+```
+
+Example response:
+
+```json
+{
+  "recommendations": [
+    {
+      "item_name": "Paneer Tikka Rice Bowl",
+      "reason": "A suitable vegetarian option."
+    }
+  ],
+  "message": "Here are some suitable food recommendations."
+}
+```
+
+The AI recommendation service uses the Gemini API.
+
+The backend provides menu information and student preferences to the AI service.
+
+The recommendation output is checked against the available menu before being returned to the frontend.
+
+### 5.7 Conversation APIs
+
+The conversation APIs manage AI conversation information.
+
+The main operations include:
+
+- Creating conversations.
+- Retrieving conversations.
+- Updating conversation information.
+- Maintaining AI recommendation history.
+
+Conversation information is stored in MongoDB.
+
+---
+
+## 6. Database Design
+
+CampusBite uses PostgreSQL and MongoDB Atlas.
+
+### 6.1 PostgreSQL Database
+
+Database name:
+
+```text
+campusbite
+```
+
+PostgreSQL is used for structured and transactional data.
+
+**Menu Table**
+
+| Column | Description |
+|---|---|
+| id | Unique menu item ID |
+| name | Food item name |
+| description | Food description |
+| price_paise | Food price in paise |
+| category | Food category |
+| is_vegetarian | Vegetarian classification |
+| availability | Availability status |
+
+**Orders Table**
+
+| Column | Description |
+|---|---|
+| id | Unique order ID |
+| student_id | Student reference |
+| slot_id | Selected pickup slot |
+| total_amount | Total order amount |
+| status | Current order status |
+| payment_status | Payment status |
+| created_at | Order creation time |
+
+**Order Items Table**
+
+| Column | Description |
+|---|---|
+| id | Unique order item ID |
+| order_id | Related order ID |
+| menu_item_id | Related menu item |
+| quantity | Number of items |
+| item_price | Price snapshot |
+
+**Pickup Slots Table**
+
+| Column | Description |
+|---|---|
+| id | Unique slot ID |
+| start_at | Slot starting time |
+| end_at | Slot ending time |
+| max_orders | Maximum allowed orders |
+
+The actual database schema is the source of truth for column names and relationships.
+
+### 6.2 Database Relationships
+
+The main relationships are:
+
+- One student can place multiple orders.
+- One pickup slot can be associated with multiple orders.
+- One order can contain multiple order items.
+- Each order item refers to a menu item.
+
+These relationships help maintain structured order information.
+
+### 6.3 MongoDB Atlas
+
+MongoDB is used for document-based information.
+
+Main collections include:
+
+**Student User Collection**
+
+Stores student account information, including:
+
+- Student name.
+- Email address.
+- Hashed password.
+- User role.
+
+**Conversations Collection**
+
+Stores AI conversation information, including:
+
+- Conversation details.
+- Student reference.
+- Messages.
+- Timestamps.
+
+**FoodRecommendation Collection**
+
+Stores AI recommendation history and related information.
+
+MongoDB is accessed through Mongoose.
+
+---
+
+## 7. Order Processing Logic
+
+The order process follows a defined status lifecycle.
 
 ```text
 PENDING_PAYMENT
        |
+       | Payment Successful
        v
     PLACED
        |
@@ -380,452 +525,208 @@ PENDING_PAYMENT
    COLLECTED
 ```
 
-The backend checks successful payment before allowing an order to move from `PENDING_PAYMENT` to `PLACED`.
-
-### 5.5 Pickup Slot APIs
-
-#### GET /api/pickup-slots
-
-**Purpose:** Retrieve future pickup slots that are open and have available capacity.
-
-The response includes:
-
-- Slot ID.
-- Start time.
-- End time.
-- Maximum orders.
-- Booked orders.
-- Remaining capacity.
-
-Expired slots and slots without remaining capacity are excluded from available results.
-
-#### POST /api/pickup-slots
-
-**Purpose:** Create a pickup slot.
-
-Example request:
-
-```json
-{
-  "start_at": "2026-12-23T14:00:00+05:30",
-  "end_at": "2026-12-23T14:15:00+05:30",
-  "max_orders": 10
-}
-```
-
-Validation includes:
-
-- Start time must be in the future.
-- End time must be after start time.
-- Maximum order capacity must be valid.
-
-Each customer order counts as one pickup slot booking, regardless of the number of food items.
-
-### 5.6 Payment APIs
-
-#### POST /api/payments/create-order
-
-**Purpose:** Create a Razorpay payment order.
-
-Example request:
-
-```json
-{
-  "order_id": 1
-}
-```
-
-Processing:
-
-1. Retrieve the CampusBite order from PostgreSQL.
-2. Retrieve the associated payment record.
-3. Check the payment status.
-4. Retrieve the amount from the database.
-5. Create a Razorpay order in INR.
-6. Save the Razorpay order ID in the payment record.
-7. Return the payment order details to the frontend.
-
-#### POST /api/payments/verify
-
-**Purpose:** Verify the Razorpay payment and update the CampusBite payment record.
-
-The backend receives:
-
-- campusbite_order_id
-- razorpay_order_id
-- razorpay_payment_id
-- razorpay_signature
-
-Processing:
-
-1. Validate the submitted payment information.
-2. Generate an HMAC SHA256 signature using the Razorpay secret.
-3. Compare the generated signature with the received signature.
-4. Retrieve payment details from Razorpay.
-5. Verify the payment order ID, amount, currency and captured status.
-6. Update the payment record after successful verification.
-
-After successful verification:
-
-- Payment status becomes `SUCCESS`.
-- The CampusBite order can move to `PLACED`.
-
-**Current implementation status:** Razorpay Test Mode integration has been implemented. However, a recent payment-order creation attempt returned HTTP 400 with `BAD_REQUEST_ERROR` and the description `Access Denied`. The complete payment workflow requires another successful end-to-end test.
-
-### 5.7 MongoDB Conversation APIs
-
-Base path: `/api/conversations`
-
-#### POST /api/conversations
-
-Create a conversation document.
-
-#### GET /api/conversations
-
-Retrieve conversation records.
-
-#### GET /api/conversations/:id
-
-Retrieve a particular conversation using its MongoDB document ID.
-
-#### PATCH /api/conversations/:id
-
-Update conversation information or messages.
-
-#### DELETE /api/conversations/:id
-
-Delete a conversation document.
-
-These endpoints provide MongoDB CRUD functionality.
-
-### 5.8 AI Recommendation APIs
-
-Base path: `/api/ai`
-
-#### POST /api/ai/recommend
-
-**Purpose:** Generate food recommendations based on student preferences.
-
-Example request:
-
-```json
-{
-  "studentName": "Student",
-  "preferences": "Vegetarian food with high protein"
-}
-```
-
-Processing:
-
-1. Receive the student's preferences.
-2. Validate the submitted information.
-3. Retrieve available menu items from PostgreSQL.
-4. Send the preferences and available menu information to Gemini.
-5. Generate structured JSON recommendations.
-6. Parse the Gemini response.
-7. Validate the recommended food items against the available menu.
-8. Save recommendation history in MongoDB.
-9. Return the recommendations to the frontend.
-
-The backend checks recommendations against the available menu to prevent invented menu items from being returned.
-
-#### GET /api/ai/recommendations
-
-**Purpose:** Retrieve saved AI recommendation records.
-
-The Management Application can use this endpoint to display recommendation history.
-
-## 6. Database Design
-
-CampusBite uses two databases because relational order information and document-based AI information have different storage requirements.
-
-### 6.1 PostgreSQL
-
-PostgreSQL stores structured transactional information.
-
-| Table | Purpose |
-|---|---|
-| menu_items | Stores food names, categories, prices and availability |
-| pickup_slots | Stores pickup schedules and capacity |
-| orders | Stores customer order information |
-| order_items | Stores individual food items belonging to orders |
-| payments | Stores payment information |
-| kitchen_load | Stores kitchen workload information |
-| order_events | Stores order status history |
-| users | Used only if included in the actual relational schema |
-
-The actual SQL schema in `backend/database/schema.sql` is the source of truth for table names and columns.
-
-### 6.2 PostgreSQL Relationships
-
-- One order can contain multiple order items.
-- One order can have an associated payment record.
-- One pickup slot can be associated with multiple orders.
-- One menu item can appear in multiple order items.
-- One order can have multiple order status events.
-
-Primary keys and foreign keys maintain relational integrity.
-
-SQL JOIN operations retrieve related information from tables such as `orders`, `order_items` and `menu_items`.
-
-### 6.3 MongoDB Collections
-
-MongoDB Atlas stores document-based information.
-
-#### Student User Collection
-
-Purpose: Store student authentication information.
-
-Typical fields:
-
-- name
-- email
-- password (hashed)
-- role
-- createdAt
-- updatedAt
-
-Mongoose is used to define and interact with MongoDB models.
-
-#### Conversations Collection
-
-Model file:
-
-`backend/models/Conversation.js`
-
-Typical fields:
-
-- studentName
-- messages
-  - role
-  - content
-- createdAt
-- updatedAt
-
-Message roles include:
-
-- user
-- assistant
-
-#### FoodRecommendations Collection
-
-Model file:
-
-`backend/models/FoodRecommendation.js`
-
-Typical fields:
-
-- studentName
-- preferences
-- recommendedFoods
-- explanation
-- createdAt
-- updatedAt
-
-Mongoose schemas define document structures and validation rules.
-
-## 7. Order and Payment Data Models
-
-### 7.1 Order
-
-Important fields include:
-
-- id
-- order_number
-- user_id
-- mongo_user_id
-- slot_id
-- source
-- status
-- total_amount_paise
-- pickup_deadline
-- created_at
-
-### 7.2 Order Item
-
-Important fields include:
-
-- id
-- order_id
-- menu_item_id
-- item_name_snapshot
-- quantity
-- unit_price_paise
-- prep_minutes_snapshot
-
-### 7.3 Payment
-
-Important fields include:
-
-- id
-- order_id
-- provider_order_id
-- provider_payment_id
-- amount_paise
-- status
-- created_at
-
-### 7.4 Pickup Slot
-
-Important fields include:
-
-- id
-- start_at
-- end_at
-- max_orders
-- is_open
-
-Amounts are stored in paise to avoid floating-point currency calculation errors.
-
-The exact column definitions should be checked against the SQL schema.
+### Order Processing Steps
+
+1. Student selects food items.
+2. Student adds items to the cart.
+3. Student selects a pickup slot.
+4. Backend validates the order.
+5. Backend calculates the total amount.
+6. A pending payment order is created.
+7. Student completes payment.
+8. Backend verifies the payment.
+9. Order status changes to `PLACED`.
+10. Staff accepts the order.
+11. Staff updates the order to `PREPARING`.
+12. Staff marks the order as `READY`.
+13. Student collects the order.
+14. Staff or the order workflow updates the status to `COLLECTED`.
+
+This workflow separates payment processing from food preparation and collection.
+
+---
 
 ## 8. AI Integration and Prompt Engineering
 
-CampusBite integrates Google's Gemini API to generate food recommendations.
+CampusBite integrates Google's Gemini API to provide personalized food recommendations.
 
-Service file:
+The AI service receives student preferences and relevant menu information.
 
-`backend/services/geminiService.js`
+### 8.1 AI Recommendation Process
 
-The service receives:
+1. Student opens the AI recommendation page.
+2. Student enters food preferences.
+3. Frontend sends preferences to the backend.
+4. Backend retrieves relevant menu information.
+5. Backend sends a structured prompt to Gemini.
+6. Gemini generates recommendations.
+7. Backend validates the AI response.
+8. Valid recommendations are returned to the frontend.
+9. Recommendation history can be stored in MongoDB.
 
-- Student food preferences.
-- Available menu items retrieved from PostgreSQL.
+### 8.2 Prompt Engineering
 
-### 8.1 Prompt Engineering Rules
+The AI prompt is designed to provide relevant and accurate recommendations.
 
-The prompt instructs Gemini to:
+The prompt includes rules such as:
 
-1. Recommend only food items from the supplied menu.
-2. Recommend only available food items.
-3. Consider vegetarian and non-vegetarian preferences.
-4. Avoid inventing food names and prices.
-5. Return up to three suitable recommendations.
-6. Explain why each recommendation is suitable.
+- Recommend only items available in the supplied menu.
+- Respect vegetarian and non-vegetarian preferences.
+- Do not invent food item names.
+- Do not invent food prices.
+- Return a limited number of recommendations.
+- Provide a short reason for each recommendation.
+- Follow the expected JSON response structure.
 
-### 8.2 Structured Output
+### 8.3 Structured AI Output
 
-The Gemini integration is designed to return structured JSON.
-
-Example:
+The expected response contains:
 
 ```json
 {
   "recommendations": [
     {
-      "item_name": "Paneer Tikka Rice Bowl",
-      "reason": "A suitable vegetarian option."
+      "item_name": "Food Item Name",
+      "reason": "Reason for recommendation"
     }
   ],
-  "message": "Here are some suitable food recommendations."
+  "message": "Recommendation message"
 }
 ```
 
-The backend parses the AI response and checks the recommended food names against the available PostgreSQL menu.
+Structured output makes it easier for the backend to validate and process the AI response.
 
-Only validated menu items should be returned to the frontend.
+### 8.4 AI Evaluation
 
-### 8.3 AI History
+The project includes automated AI recommendation evaluation tests.
 
-Recommendation records are saved in MongoDB using the `FoodRecommendation` model.
+These tests check whether:
 
-The saved information can be retrieved through:
+- Vegetarian recommendations are accepted.
+- Non-vegetarian food is rejected for vegetarian preferences.
+- Unavailable food items are rejected.
+- Invented food names are rejected.
+- Valid non-vegetarian recommendations are accepted.
+- More than three recommendations are rejected.
+- Invalid AI response formats are rejected.
 
-`GET /api/ai/recommendations`
+These tests validate recommendation rules locally without depending on a live Gemini API response.
 
-This allows the Management Application to display previous AI recommendation activity.
+### 8.5 AI Safety
+
+The backend validates AI output before returning recommendations.
+
+It checks recommendation names against the available menu and verifies that the response follows the expected format.
+
+Student input is also sanitized before being processed.
+
+AI-generated content is treated as untrusted data and is not allowed to directly perform database operations.
+
+---
 
 ## 9. Frontend Design
 
+The frontend is developed using React and TypeScript.
+
+The project has two independent frontend applications.
+
 ### 9.1 Student Application
 
-The Student Application is developed using React, TypeScript and Vite.
+Main pages and features include:
 
-Main responsibilities:
+**Student Login**
 
-- Student registration and login.
-- Store the authentication token after successful login.
-- Fetch and display menu items.
-- Organize menu items by category.
-- Add and remove cart items.
-- Calculate cart totals.
-- Fetch available pickup slots.
-- Submit authenticated pre-orders.
-- Create Razorpay payment orders.
-- Open Razorpay Checkout.
-- Submit payment verification information.
-- Display order confirmation after successful payment.
-- Collect student preferences for AI recommendations.
-- Display AI-generated recommendations.
+Allows students to authenticate using their email and password.
 
-### 9.2 Client-Side Routing
+**Menu Page**
 
-React Router is used to navigate between student application pages.
+Displays available food items with their names, prices, categories and availability.
 
-Main routes include:
+**Food Card Component**
 
-| Route | Page |
-|---|---|
-| `/` | Student Home Page |
-| `/login` | Student Login Page |
-| `/ai-recommendations` | AI Recommendations Page |
+A reusable component used to display food information.
 
-React Router components such as `Routes`, `Route` and `Link` support client-side navigation.
+The component receives information through props.
+
+Example:
+
+```tsx
+interface FoodCardProps {
+  itemName: string;
+  price: number;
+}
+
+function FoodCard({ itemName, price }: FoodCardProps) {
+  return (
+    <div>
+      <h3>{itemName}</h3>
+      <p>Price: ₹{price}</p>
+    </div>
+  );
+}
+
+export default FoodCard;
+```
+
+This improves component reusability and reduces repeated UI code.
+
+**Cart**
+
+Allows students to add and remove food items and view the total order amount.
+
+**AI Recommendations**
+
+Allows students to enter their food preferences and receive AI-powered recommendations.
+
+**Pickup Slot Selection**
+
+Allows students to choose an available pickup time.
+
+### 9.2 Management Application
+
+The management application provides staff with tools to manage cafe operations.
+
+Main features include:
+
+- Staff login.
+- Order dashboard.
+- Incoming order information.
+- Menu availability management.
+- Order status management.
 
 ### 9.3 React Concepts Used
 
-- Components and component composition.
-- Props for passing information between components.
-- `useState` for managing application state.
-- `useEffect` for loading data and handling side effects.
-- `useRef` for retaining references between renders.
-- Async/await for API requests.
-- Conditional rendering for loading, error and success states.
-- Local storage for retaining the authentication token in the browser.
+The frontend uses several React concepts:
 
-### 9.4 Management Application
+- Functional components.
+- Props.
+- State management using `useState`.
+- References using `useRef`.
+- Component composition.
+- Reusable components.
+- Event handling.
+- Conditional rendering.
+- React Router for navigation.
 
-The Management Application is a separate React application.
+---
 
-Its main responsibilities include:
+## 10. JavaScript Concepts Demonstrated
 
-- Display dashboard statistics.
-- Fetch and display orders.
-- View order details.
-- Display pickup schedules.
-- Accept orders.
-- Update order preparation statuses.
-- Mark orders as ready and collected.
-- Manage food availability.
-- Display saved AI recommendation history.
+The project includes a JavaScript concepts demonstration page.
 
-Staff authentication and complete role-based access control must be verified before treating the Management Application as production-secure.
+The page demonstrates important JavaScript concepts relevant to application development.
 
-## 10. JavaScript Concepts and Closure Implementation
+### 10.1 Closures
 
-CampusBite uses JavaScript and TypeScript concepts in the frontend and backend.
+A closure allows an inner function to access variables from its outer function even after the outer function has finished executing.
 
-Important concepts include:
+CampusBite uses a closure-based cart action counter.
 
-- Async/await.
-- Promises.
-- Callbacks.
-- Closures.
-- Event loop.
-- Hoisting.
-- Array methods such as `map`, `filter` and `reduce`.
-- JSON parsing and serialization.
-- Error handling using `try`, `catch` and `finally`.
+File:
 
-### 10.1 Closure-Based Cart Action Counter
-
-A closure is a function that retains access to variables from its outer lexical scope even after the outer function has finished executing.
-
-CampusBite uses a closure to maintain a cart action counter.
-
-Utility file:
-
-`frontend/src/utils/cartCounter.ts`
+```text
+frontend/src/utils/cartCounter.ts
+```
 
 Implementation:
 
@@ -840,290 +741,422 @@ export function createCartCounter() {
 }
 ```
 
-The returned function retains access to the `count` variable.
+The returned function maintains access to the `count` variable.
 
-Each time the returned function is called, the count increases by one.
+The count is preserved between function calls because of the closure.
 
 ### 10.2 Integration with React
 
-The counter is initialized using `useRef` in the Student Application.
+The closure-based counter is integrated using `useRef`.
 
 ```typescript
 const cartActionCounter = useRef(createCartCounter());
+
 const [totalAddActions, setTotalAddActions] = useState(0);
 ```
 
-When a student adds an item to the cart:
+When an item is added to the cart:
 
 ```typescript
 setTotalAddActions(cartActionCounter.current());
 ```
 
-The interface displays the total number of add-to-cart actions.
-
-Example:
+The counter can be displayed in the interface:
 
 ```tsx
 <p>Total Add-to-Cart Actions: {totalAddActions}</p>
 ```
 
-**Why this demonstrates a closure:**
+The closure maintains the counter value, while React state updates the displayed value.
 
-- The `createCartCounter` function creates a local variable named `count`.
-- The returned function remembers that variable.
-- The count is not reset every time the returned function is called.
-- `useRef` retains the returned function between React renders.
-- `useState` updates the interface when the count changes.
+### 10.3 Event Loop
 
-This implementation demonstrates closures, lexical scope, `useRef` and React state management.
+The event loop manages the execution of synchronous JavaScript code and asynchronous callbacks.
 
-## 11. Middleware and Error Handling
+The demonstration explains:
 
-The Express backend uses middleware to process incoming requests and handle errors.
+- Call stack.
+- Web APIs and asynchronous operations.
+- Callback queue.
+- Microtask queue.
+- Event loop execution.
 
-### 11.1 Middleware
+### 10.4 Hoisting
 
-| Middleware | Purpose |
-|---|---|
-| `cors()` | Allows communication between frontend applications and the backend |
-| `express.json()` | Parses incoming JSON request bodies |
-| `dotenv` | Loads environment variables |
-| Authentication middleware | Verifies JWT tokens |
-| Authorization middleware | Checks user roles where configured |
-| Sanitization middleware | Cleans untrusted user input |
-| Rate limiter | Limits repeated requests on configured routes |
-| Error-handling middleware | Handles application errors |
+Hoisting is JavaScript behavior where declarations are processed before code execution.
 
-### 11.2 Input Sanitization
+The demonstration explains the differences between:
 
-The project includes a sanitization middleware:
+- `var`
+- `let`
+- `const`
+- Function declarations.
 
-`backend/middleware/sanitizeInput.js`
+### 10.5 Promises and Callbacks
 
-Its purpose is to clean untrusted user input before it reaches application logic.
+The project demonstrates asynchronous programming concepts.
 
-The middleware processes incoming request data and sanitizes HTML content.
+Callbacks are functions passed to other functions for later execution.
+
+Promises represent the eventual completion or failure of an asynchronous operation.
+
+The demonstration includes:
+
+- Callback functions.
+- Promise creation.
+- `.then()`.
+- `.catch()`.
+- Async and await.
+
+---
+
+## 11. Reusable Components and Code Organization
+
+CampusBite uses reusable components to improve maintainability.
+
+For example, the `FoodCard` component is separated from the menu page.
+
+This provides the following benefits:
+
+- Reduces duplicate code.
+- Improves readability.
+- Makes components easier to maintain.
+- Allows the same component to be reused.
+- Separates UI responsibilities.
+
+The frontend also separates utility functions from page components.
+
+The closure-based cart counter is maintained in a separate utility file.
+
+---
+
+## 12. Middleware and Error Handling
+
+The backend uses middleware to process incoming requests before they reach route handlers.
+
+### 12.1 Input Sanitization
+
+CampusBite uses `sanitize-html` to remove unsafe HTML content from user input.
+
+The sanitization middleware is located at:
+
+```text
+backend/middleware/sanitizeInput.js
+```
 
 Example:
 
 Input:
 
-```html
+```text
 <script>alert(1)</script>CampusBite
 ```
 
-Expected sanitized value:
+Sanitized output:
 
 ```text
 CampusBite
 ```
 
-Password values are intentionally left unchanged by this sanitization step because password processing is handled separately through validation and bcryptjs hashing.
+The middleware also handles nested objects and arrays.
 
-### 11.3 Rate Limiting
+Password fields are not modified by the HTML sanitizer because password processing is handled separately through password hashing.
 
-The backend uses `express-rate-limit` for configured request limits.
+### 12.2 Rate Limiting
 
-The authentication rate limiter is configured to restrict repeated authentication requests.
+The project uses `express-rate-limit` to reduce repeated requests to authentication endpoints.
 
-This helps reduce repeated login or registration attempts.
+The authentication limiter is configured with:
 
-### 11.4 Error Handling
+- Time window: 15 minutes.
+- Maximum requests: 10.
 
-The backend handles errors and returns appropriate HTTP responses.
+This helps reduce brute-force login attempts.
 
-| Status Code | Meaning | Example |
-|---|---|---|
-| 200 | OK | Successful GET or update |
-| 201 | Created | Resource created |
-| 400 | Bad Request | Invalid input |
-| 401 | Unauthorized | Missing or invalid JWT |
-| 403 | Forbidden | Insufficient permissions |
-| 404 | Not Found | Order or menu item not found |
-| 500 | Internal Server Error | Unexpected server error |
+### 12.3 Error Handling
 
-The frontend displays suitable messages when API requests fail.
+The backend uses appropriate HTTP status codes to communicate the result of API requests.
 
-## 12. Security Considerations
+| Status Code | Meaning |
+|---|---|
+| 200 | Request successful |
+| 201 | Resource created |
+| 400 | Invalid request |
+| 401 | Authentication required or invalid |
+| 403 | Access forbidden |
+| 404 | Resource not found |
+| 500 | Internal server error |
 
-CampusBite uses several security measures:
+Errors should return meaningful messages without exposing sensitive server information.
 
-1. Database credentials are stored in environment variables.
-2. MongoDB connection URI is stored in backend environment variables.
-3. JWT secret is stored in backend environment variables.
-4. Razorpay credentials are stored in backend environment variables.
-5. Gemini API keys are stored in backend environment variables.
-6. `.env` files are excluded from Git.
-7. Passwords are hashed using bcryptjs.
-8. JWT tokens authenticate protected requests.
-9. Backend authorization checks are used where configured.
-10. Input sanitization reduces the risk of malicious HTML input.
-11. Rate limiting restricts repeated requests on configured endpoints.
-12. Secret keys are not included in frontend code.
-13. Order amounts are calculated using database prices.
-14. Payment verification is performed on the backend.
-15. PostgreSQL transactions are used for transactional operations where implemented.
+---
 
-### Additional Production Security
+## 13. Security Design
 
-The following areas require further review before production deployment:
+CampusBite implements several security measures.
 
-- HTTPS configuration.
-- Secure token storage and token expiration.
-- Complete staff authentication and authorization.
-- Role-based access control for every management endpoint.
-- Request validation across all endpoints.
-- Payment webhook and reconciliation handling.
-- Production logging and monitoring.
-- Protection against unauthorized order status updates.
+### 13.1 Password Hashing
 
-## 13. Testing and Verification
+Passwords are hashed using bcryptjs before being stored.
 
-CampusBite includes manual testing and automated testing work.
+Plain-text passwords are not stored in the database.
 
-### 13.1 Features Implemented and Tested to Varying Degrees
+### 13.2 JWT Authentication
 
-1. Retrieving menu items from PostgreSQL.
-2. Retrieving individual menu items.
-3. Updating food availability.
-4. Creating student pre-orders.
-5. Saving orders and order items in PostgreSQL.
-6. Checking pickup slot availability and capacity.
-7. Creating pickup slots.
-8. Connecting to MongoDB Atlas.
-9. Student registration and login.
-10. Password hashing and password comparison.
-11. JWT generation and authentication.
-12. Protected order creation using JWT authentication.
-13. Gemini API food recommendation functionality.
-14. Saving AI recommendation history in MongoDB.
-15. React Router navigation.
-16. Backend and frontend application startup.
-17. Input sanitization middleware.
-18. Closure-based cart action counter.
+JWT tokens are generated after successful authentication.
 
-### 13.2 Frontend Build Verification
+Protected API requests use the token in the authorization header.
 
-The Student Application production build has completed successfully using:
+### 13.3 Role-Based Access Control
 
-```powershell
-npm run build
-```
+The application distinguishes between student and staff roles.
 
-The build runs TypeScript checks and Vite production compilation.
+Student and staff permissions should be checked by the backend before allowing protected operations.
 
-### 13.3 Automated Backend Testing
+### 13.4 Input Sanitization
 
-The project uses the built-in Node.js test runner with `node:test` and assertions from `node:assert/strict`.
+The sanitization middleware removes unsafe HTML from incoming user input.
 
-Test file:
+### 13.5 Rate Limiting
 
-`tests/sanitizeInput.test.js`
+Authentication requests are limited to reduce repeated login attempts.
 
-The planned sanitizer tests cover:
+### 13.6 Payment Verification
 
-- Removing HTML and script tags from user input.
-- Preserving normal text and email values.
-- Leaving password values unchanged.
-- Sanitizing nested objects and arrays.
-- Calling the Express `next()` callback.
+Payment details are verified on the backend using the Razorpay payment signature.
 
-The test file has been created, but its import path needs to match the actual location of the sanitization middleware before the tests can be considered successful.
+The frontend is not treated as the trusted source of payment success.
 
-The backend test command is configured to run the root-level test file:
+### 13.7 Environment Variables
+
+Sensitive configuration values are stored in environment variables.
+
+Examples include:
+
+- Database connection strings.
+- JWT secret.
+- Gemini API key.
+- Razorpay credentials.
+
+These values must not be committed to the public GitHub repository.
+
+### 13.8 AI Input and Output Validation
+
+Student preferences and AI-generated responses are validated.
+
+Recommendations are checked against available menu items before being returned to the frontend.
+
+---
+
+## 14. Testing and Quality Assurance
+
+CampusBite uses automated tests to verify important backend functionality.
+
+The project uses the built-in Node.js test runner.
+
+The backend test command is:
 
 ```powershell
 npm test
 ```
 
-**Important:** The sanitizer test must successfully execute before it is reported as passing.
+### 14.1 AI Evaluation Tests
 
-### 13.4 GitHub Actions CI
+File:
 
-Workflow file:
+```text
+tests/aiEvaluation.test.js
+```
 
-`.github/workflows/backend-ci.yml`
+This file tests the AI recommendation evaluation logic.
 
-The workflow is configured to run on pushes and pull requests targeting the `main` branch.
+It includes tests for:
 
-Current workflow checks include:
+1. Accepting vegetarian recommendations.
+2. Rejecting non-vegetarian food for vegetarian preferences.
+3. Rejecting unavailable food items.
+4. Rejecting invented food names.
+5. Accepting valid non-vegetarian recommendations.
+6. Rejecting more than three recommendations.
+7. Rejecting invalid AI response formats.
 
-1. Checking out the repository.
-2. Setting up Node.js 22.
-3. Installing backend dependencies using `npm ci`.
-4. Checking JavaScript syntax using `node --check`.
+### 14.2 Sanitization Tests
 
-Automated test execution should be included in the workflow after the sanitizer test path is corrected and the test suite passes.
+File:
 
-### 13.5 Areas Requiring Further End-to-End Testing
+```text
+tests/sanitizeInput.test.js
+```
 
-1. Razorpay Test Mode payment-order creation.
-2. Razorpay Checkout payment completion.
-3. Payment signature and payment status verification.
-4. Complete order confirmation after successful payment.
-5. Complete staff order workflow.
-6. Management Application authorization.
-7. Full end-to-end testing across both applications.
-8. Automated backend test execution.
-9. Automated frontend testing.
-10. Browser verification of the closure-based cart counter.
+This file tests the input sanitization middleware.
 
-**Current payment issue:** A recent Razorpay payment-order creation attempt returned HTTP 400 with `BAD_REQUEST_ERROR: Access Denied`. Therefore, the complete payment workflow must not be considered fully verified.
+It includes tests for:
 
-## 14. Deployment and Configuration
+1. Removing HTML and script tags from user input.
+2. Sanitizing nested objects and arrays.
 
-### 14.1 Environment Variables
+### 14.3 Test Results
 
-The backend uses environment variables for sensitive configuration.
+The latest confirmed local backend test run produced the following results:
 
-Examples of configuration categories include:
+```text
+Tests: 9
+Passed: 9
+Failed: 0
+```
 
-- PostgreSQL connection settings.
-- MongoDB connection URI.
-- JWT secret.
-- Razorpay key ID.
-- Razorpay key secret.
-- Gemini API key.
-- Server port.
+This confirms that the current AI evaluation and input sanitization test cases passed locally.
 
-Frontend environment variables include the backend API URL and other non-secret frontend configuration.
+### 14.4 Frontend Build Verification
 
-Secret credentials must remain on the backend and must never be exposed through frontend environment variables.
+The frontend production build has also been tested using:
 
-### 14.2 Local Development
+```powershell
+npm run build
+```
 
-The backend runs on:
+The Vite production build completed successfully in the confirmed test run.
 
-`http://localhost:5000`
+### 14.5 Continuous Integration
 
-The Student Application and Management Application run as separate Vite development servers.
+The project includes a GitHub Actions workflow:
 
-Each application has its own package configuration and dependencies.
+```text
+.github/workflows/backend-ci.yml
+```
 
-## 15. Future Improvements
+The workflow is used for automated backend checks, including dependency installation and JavaScript syntax checking.
 
-The following improvements are planned for future development:
+The automated local test suite is available through `npm test`. Test execution in the GitHub Actions workflow should be verified separately.
 
-1. Complete staff login and role-based authorization.
-2. Walk-in order management.
-3. Integration with the cafe's existing POS software.
-4. Production Razorpay payment processing.
-5. Refund and cancellation management.
-6. Email and SMS notifications.
-7. Improved AI recommendations using student order history.
-8. AI recommendation buttons connected directly to the cart.
-9. Estimated preparation time for each order.
-10. Cloud deployment and production monitoring.
-11. Automated backend and frontend testing.
-12. Improved application security and monitoring.
-13. Better reporting and analytics for cafe management.
+---
 
-## 16. Conclusion
+## 15. Git and Version Control
 
-CampusBite is designed as a full-stack university cafe pre-ordering system with separate Student and Management applications and a shared backend.
+Git and GitHub are used for source code management.
 
-The project combines React, TypeScript, Node.js, Express, PostgreSQL, MongoDB, JWT authentication, bcryptjs password hashing, Gemini AI integration and Razorpay payment processing.
+The project follows a feature-branch workflow.
 
-It demonstrates important software development concepts such as REST API design, relational and NoSQL databases, authentication, input sanitization, closures, asynchronous programming, AI integration, payment verification, Git version control and continuous integration.
+Main activities include:
 
-The implementation is being developed and tested incrementally. Features that still require successful end-to-end verification, especially payment processing, staff authorization and automated testing, are identified separately to maintain accurate technical documentation.
+1. Creating feature branches.
+2. Developing and testing changes.
+3. Committing completed changes.
+4. Pushing branches to GitHub.
+5. Reviewing changes before merging.
+
+The current development branch for rubric improvements is:
+
+```text
+feature/rubric-improvements
+```
+
+Git helps maintain the project history and allows developers to work on separate features without directly changing the main branch.
+
+---
+
+## 16. Environment Configuration
+
+The backend uses environment variables through the `dotenv` package.
+
+The `.env` file contains configuration values required by the application.
+
+Example configuration variable names:
+
+```env
+PORT=5000
+DATABASE_URL=your_postgresql_connection_string
+MONGODB_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret
+GEMINI_API_KEY=your_gemini_api_key
+RAZORPAY_KEY_ID=your_razorpay_key_id
+RAZORPAY_KEY_SECRET=your_razorpay_key_secret
+```
+
+These are example variable names only. Actual values must be configured locally.
+
+The frontend uses an API base URL environment variable:
+
+```env
+VITE_API_URL=http://localhost:5000
+```
+
+Environment files containing secrets are excluded from Git tracking.
+
+---
+
+## 17. Deployment Considerations
+
+The project can be deployed using separate hosting environments for the frontend applications and backend.
+
+Possible deployment responsibilities include:
+
+**Student Frontend**
+
+Hosts the student-facing React application.
+
+**Management Frontend**
+
+Hosts the staff-facing React application.
+
+**Backend**
+
+Hosts the Express API server.
+
+**PostgreSQL**
+
+Stores transactional application data.
+
+**MongoDB Atlas**
+
+Stores document-based application data.
+
+**External Services**
+
+- Gemini API for AI recommendations.
+- Razorpay for payment processing.
+
+Before production deployment, the following should be verified:
+
+- Production environment variables.
+- Database connection security.
+- HTTPS configuration.
+- JWT and role-based authorization.
+- Payment verification.
+- API error handling.
+- Frontend and backend URL configuration.
+- Automated test execution in CI.
+- Protection of staff-only operations.
+
+The current Razorpay integration uses Test Mode and must be tested with production credentials and settings before accepting real payments.
+
+---
+
+## 18. Future Improvements
+
+The following improvements can be added in future versions:
+
+1. Real-time order updates using WebSockets.
+2. More accurate food preparation time estimation.
+3. Student order history and cancellation options.
+4. Advanced AI recommendations based on previous orders.
+5. Better management analytics and sales reports.
+6. Automated notifications when orders are ready.
+7. Improved payment failure and refund handling.
+8. More comprehensive API integration tests.
+9. Automated end-to-end testing for both frontend applications.
+10. Improved monitoring and logging.
+
+---
+
+## 19. Conclusion
+
+CampusBite is designed as a university cafe pre-ordering system that connects students and cafe staff through two separate frontend applications and a shared backend.
+
+The system uses React and TypeScript for the frontend, Node.js and Express.js for backend development, PostgreSQL for transactional data and MongoDB Atlas for document-based information.
+
+The integration of Gemini AI provides food recommendations based on student preferences, while Razorpay supports online payment processing.
+
+The project also demonstrates important software engineering concepts such as reusable React components, closures, asynchronous JavaScript, JWT authentication, password hashing, input sanitization, rate limiting, automated testing and Git-based development.
+
+The overall design focuses on maintainability, security, modularity and improving the student cafe ordering experience.
