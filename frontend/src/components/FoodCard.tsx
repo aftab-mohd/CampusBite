@@ -1,4 +1,3 @@
-
 interface FoodCardProps {
   itemName: string;
   price: number;
